@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 
+import '../../growth/repository/growth_repository.dart';
 import '../models/story.dart';
 
 const miaStoryId = 'mia-joins-the-game';
@@ -124,11 +126,31 @@ class FirestoreStoryActivityDataSource implements StoryActivityDataSource {
   }
 
   @override
-  Future<void> recordOpened({required String userId, required String storyId}) {
-    return _activity(userId).doc(storyId).set({
+  Future<void> recordOpened({
+    required String userId,
+    required String storyId,
+  }) async {
+    final now = DateTime.now();
+    await _activity(userId).doc(storyId).set({
       'storyId': storyId,
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+
+    try {
+      await _firestore
+          .collection('userProfiles')
+          .doc(userId)
+          .collection('growthActivity')
+          .doc('${growthDateKey(now)}_reading_$storyId')
+          .set({
+            'type': 'reading',
+            'storyId': storyId,
+            'localDateKey': growthLocalDateKey(now),
+            'occurredAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+    } on FirebaseException catch (error) {
+      debugPrint('[GrowthActivity] Could not log reading activity: $error');
+    }
   }
 
   @override

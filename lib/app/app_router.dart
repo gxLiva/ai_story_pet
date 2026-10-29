@@ -7,6 +7,7 @@ import '../features/auth/presentation/screens/signup_screen.dart';
 import '../features/auth/presentation/screens/welcome_screen.dart';
 import '../features/auth/providers/auth_providers.dart';
 import '../features/home/presentation/screens/home_screen.dart';
+import '../features/growth/presentation/screens/growth_screen.dart';
 import '../features/library/presentation/screens/library_screen.dart';
 import '../features/navigation/presentation/screens/tab_placeholder_screen.dart';
 import '../features/onboarding/presentation/screens/onboarding_screen.dart';
@@ -198,10 +199,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.growth,
-                builder: (context, state) => const TabPlaceholderScreen(
-                  title: 'Growth',
-                  icon: Icons.show_chart_rounded,
-                ),
+                builder: (context, state) => const GrowthScreen(),
               ),
             ],
           ),

@@ -12,6 +12,7 @@ const {
   getDoc,
   getDocs,
   query,
+  deleteDoc,
   setDoc,
   where,
 } = require("firebase/firestore");
@@ -130,6 +131,53 @@ test("a reader can store and read only their own practice progress", async () =>
   await assertFails(
       setDoc(doc(otherDatabase, progressPath), {completed: true}),
   );
+});
+
+test("a reader can store and read only their own growth activity", async () => {
+  const readerDatabase = environment
+      .authenticatedContext("reader-1")
+      .firestore();
+  const otherDatabase = environment
+      .authenticatedContext("reader-2")
+      .firestore();
+  const activityPath =
+      "userProfiles/reader-1/growthActivity/20261028_reading_shared-story";
+
+  await assertSucceeds(
+      setDoc(doc(readerDatabase, activityPath), {
+        type: "reading",
+        storyId: "shared-story",
+        localDateKey: "2026-10-28",
+      }),
+  );
+  await assertSucceeds(getDoc(doc(readerDatabase, activityPath)));
+  await assertFails(getDoc(doc(otherDatabase, activityPath)));
+  await assertFails(
+      setDoc(doc(otherDatabase, activityPath), {type: "practice"}),
+  );
+});
+
+test("a reader can create and remove only their own reflections", async () => {
+  const reflectionPath = "userProfiles/reader-1/reflections/reflection-1";
+  const reflection = {
+    sourceType: "story",
+    sourceLabel: "Mia Joins the Game",
+    text: "Asking to join can be brave.",
+    colorValue: 4294957432,
+  };
+  const readerDatabase = environment
+      .authenticatedContext("reader-1")
+      .firestore();
+  const otherDatabase = environment
+      .authenticatedContext("reader-2")
+      .firestore();
+
+  await assertSucceeds(setDoc(doc(readerDatabase, reflectionPath), reflection));
+  await assertSucceeds(getDoc(doc(readerDatabase, reflectionPath)));
+  await assertFails(getDoc(doc(otherDatabase, reflectionPath)));
+  await assertFails(setDoc(doc(otherDatabase, reflectionPath), reflection));
+  await assertFails(deleteDoc(doc(otherDatabase, reflectionPath)));
+  await assertSucceeds(deleteDoc(doc(readerDatabase, reflectionPath)));
 });
 
 test("an authenticated reader can read a published shared story", async () => {

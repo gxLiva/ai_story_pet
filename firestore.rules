@@ -24,6 +24,17 @@ service cloud.firestore {
                                     && request.auth.uid == userId;
         allow delete: if false;
       }
+
+      match /growthActivity/{activityId} {
+        allow read, create, update: if request.auth != null
+                                    && request.auth.uid == userId;
+        allow delete: if false;
+      }
+
+      match /reflections/{reflectionId} {
+        allow read, create, update, delete: if request.auth != null
+                                            && request.auth.uid == userId;
+      }
     }
 
     match /stories/{storyId} {

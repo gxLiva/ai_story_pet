@@ -1,7 +1,7 @@
 const OpenAI = require("openai");
 const {FieldValue} = require("firebase-admin/firestore");
 const logger = require("firebase-functions/logger");
-const {randomUUID} = require("node:crypto");
+const {randomUUID} = require("node:crypto"); 
 
 const LEGACY_PERSONALIZED_STORY_ID = "personalized";
 const DEFAULT_MODEL = "gpt-4o-mini";
