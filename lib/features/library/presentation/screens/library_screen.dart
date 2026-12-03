@@ -6,6 +6,7 @@ import '../../../../app/app_router.dart';
 import '../../../stories/models/story.dart';
 import '../../../stories/presentation/widgets/story_image.dart';
 import '../../../stories/providers/story_providers.dart';
+import '../../../stories/repository/story_repository.dart';
 
 const libraryThemes = <LibraryTheme>[
   LibraryTheme(
@@ -453,7 +454,7 @@ class _PersonalizedStorySectionState extends State<_PersonalizedStorySection> {
           )
         else
           SizedBox(
-            height: 270,
+            height: 330,
             child: PageView.builder(
               key: const ValueKey('personalized-story-carousel'),
               controller: _controller,
@@ -491,80 +492,92 @@ class _PersonalizedStorySectionState extends State<_PersonalizedStorySection> {
   }
 }
 
-class _CarouselStoryCard extends StatelessWidget {
+class _CarouselStoryCard extends ConsumerWidget {
   const _CarouselStoryCard({required this.story});
 
   final Story story;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress = ref
+        .watch(storyActivityProvider)
+        .asData
+        ?.value
+        .progressFor(story.id);
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(24),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: ValueKey('personalized-carousel-${story.id}'),
-        onTap: () => context.push(AppRoutes.storyPath(story.id)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: InkWell(
+              key: ValueKey('personalized-carousel-${story.id}'),
+              onTap: () => context.push(AppRoutes.storyPath(story.id)),
               child: SizedBox(
                 width: double.infinity,
                 child: StoryImage(path: story.coverImagePath),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 13, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    story.category.toUpperCase(),
-                    style: const TextStyle(
-                      color: Color(0xFF7561E8),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.6,
-                    ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 13, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  story.category.toUpperCase(),
+                  style: const TextStyle(
+                    color: Color(0xFF7561E8),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.6,
                   ),
-                  const SizedBox(height: 5),
-                  Text(
-                    story.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF111626),
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                    ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  story.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFF111626),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
                   ),
-                  const SizedBox(height: 5),
-                  Text(
-                    '${story.pages.length} pages • ${story.readingTimeMinutes.clamp(1, 99)} min read',
-                    style: const TextStyle(
-                      color: Color(0xFF707487),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '${story.pages.length} pages • ${story.readingTimeMinutes.clamp(1, 99)} min read',
+                  style: const TextStyle(
+                    color: Color(0xFF707487),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 12),
+                _StoryActions(story: story, progress: progress, compact: true),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class LibraryStoryListCard extends StatelessWidget {
+class LibraryStoryListCard extends ConsumerWidget {
   const LibraryStoryListCard({super.key, required this.story});
 
   final Story story;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress = ref
+        .watch(storyActivityProvider)
+        .asData
+        ?.value
+        .progressFor(story.id);
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(22),
@@ -574,61 +587,155 @@ class LibraryStoryListCard extends StatelessWidget {
         onTap: () => context.push(AppRoutes.storyPath(story.id)),
         child: Padding(
           padding: const EdgeInsets.all(14),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: StoryImage(
-                  path: story.coverImagePath,
-                  width: 84,
-                  height: 104,
-                ),
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: StoryImage(
+                      path: story.coverImagePath,
+                      width: 84,
+                      height: 104,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          story.category.toUpperCase(),
+                          style: const TextStyle(
+                            color: Color(0xFF7561E8),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          story.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF111626),
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        Text(
+                          story.description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF707487),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: Color(0xFF9A8EB1),
+                  ),
+                ],
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      story.category.toUpperCase(),
-                      style: const TextStyle(
-                        color: Color(0xFF7561E8),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      story.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF111626),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      story.description,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF707487),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right_rounded, color: Color(0xFF9A8EB1)),
+              const SizedBox(height: 13),
+              _StoryActions(story: story, progress: progress),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _StoryActions extends StatelessWidget {
+  const _StoryActions({
+    required this.story,
+    required this.progress,
+    this.compact = false,
+  });
+
+  final Story story;
+  final StoryProgress? progress;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final completed = progress?.completed == true;
+    final started = progress != null;
+    final readLabel = completed
+        ? 'Read again'
+        : started
+        ? 'Continue reading'
+        : 'Read';
+
+    return Row(
+      children: [
+        Expanded(
+          flex: compact ? 6 : 5,
+          child: FilledButton(
+            key: ValueKey('read-story-${story.id}'),
+            onPressed: () => context.push(AppRoutes.storyPath(story.id)),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF7561E8),
+              foregroundColor: Colors.white,
+              minimumSize: Size.fromHeight(compact ? 42 : 46),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              textStyle: TextStyle(
+                fontSize: compact ? 12 : 13,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            child: FittedBox(child: Text(readLabel)),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 4,
+          child: Tooltip(
+            message: completed
+                ? 'Practice this story'
+                : 'Finish the story to unlock practice',
+            child: FilledButton.icon(
+              key: ValueKey('practice-story-${story.id}'),
+              onPressed: completed
+                  ? () => context.push(AppRoutes.practiceStoryPath(story.id))
+                  : null,
+              icon: Icon(
+                completed ? Icons.extension_rounded : Icons.lock_rounded,
+                size: compact ? 16 : 18,
+              ),
+              label: const FittedBox(child: Text('Practice')),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFFFD36E),
+                foregroundColor: const Color(0xFF3A2B14),
+                disabledBackgroundColor: const Color(0xFFE8E5EC),
+                disabledForegroundColor: const Color(0xFF928C9C),
+                minimumSize: Size.fromHeight(compact ? 42 : 46),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                textStyle: TextStyle(
+                  fontSize: compact ? 12 : 13,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/app_router.dart';
 import '../../../auth/providers/auth_providers.dart';
+import '../../../profile/providers/profile_data_providers.dart';
 import '../../../stories/models/story.dart';
 import '../../../stories/providers/story_providers.dart';
 import '../../../stories/repository/story_repository.dart';
@@ -104,6 +105,13 @@ class HomeScreen extends ConsumerWidget {
               message: 'We could not load your latest story.',
               onRetry: retryLatestStory,
             ),
+          ],
+          if (personalizedStoryState.hasValue &&
+              personalizedStory == null &&
+              !creationState.isLoading &&
+              !creationState.hasError) ...[
+            const SizedBox(height: 12),
+            const _PersonalizedStoryEmptyCard(),
           ],
           if (personalizedStory != null) ...[
             const SizedBox(height: 12),
@@ -348,6 +356,63 @@ class _PersonalizedStoryLoadingCard extends StatelessWidget {
   }
 }
 
+class _PersonalizedStoryEmptyCard extends StatelessWidget {
+  const _PersonalizedStoryEmptyCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('personalized-story-empty'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: const Row(
+        children: [
+          SizedBox(
+            width: 72,
+            height: 72,
+            child: ClipRRect(
+              borderRadius: BorderRadius.all(Radius.circular(18)),
+              child: Image(
+                image: AssetImage('assets/images/lumi_fox.png'),
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+              ),
+            ),
+          ),
+          SizedBox(width: 15),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'No stories yet',
+                  style: TextStyle(
+                    color: HomeScreen._ink,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                SizedBox(height: 5),
+                Text(
+                  'Create your first story with Lumie!',
+                  style: TextStyle(
+                    color: HomeScreen._muted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PersonalizedStoryErrorCard extends StatelessWidget {
   const _PersonalizedStoryErrorCard({
     this.message = 'We could not create your story. Please try again.',
@@ -544,19 +609,11 @@ class _HomeHeaderState extends ConsumerState<_HomeHeader> {
   bool _isLoggingOut = false;
 
   String _userName() {
-    final user = ref.watch(currentUserProvider);
-    final displayName = user?.displayName?.trim();
+    final profile = ref.watch(userProfileProvider).asData?.value;
+    final displayName = profile?.name.trim();
 
     if (displayName != null && displayName.isNotEmpty) {
       return displayName;
-    }
-
-    final email = user?.email?.trim();
-    if (email != null && email.isNotEmpty) {
-      final emailName = email.split('@').first.trim();
-      if (emailName.isNotEmpty) {
-        return emailName;
-      }
     }
 
     return 'Reader';

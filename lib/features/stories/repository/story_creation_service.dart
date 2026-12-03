@@ -2,7 +2,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
 abstract interface class StoryCreationService {
-  Future<String> createPersonalizedStory();
+  Future<String> createPersonalizedStory({required String profileId});
 }
 
 abstract interface class SharedThemeStoryService {
@@ -15,7 +15,7 @@ class FirebaseStoryCreationService implements StoryCreationService {
   final FirebaseFunctions _functions;
 
   @override
-  Future<String> createPersonalizedStory() async {
+  Future<String> createPersonalizedStory({required String profileId}) async {
     debugPrint('[StoryGeneration] Calling createPersonalizedStory');
     try {
       final result = await _functions
@@ -23,7 +23,7 @@ class FirebaseStoryCreationService implements StoryCreationService {
             'createPersonalizedStory',
             options: HttpsCallableOptions(timeout: const Duration(minutes: 5)),
           )
-          .call();
+          .call({'profileId': profileId});
       final data = result.data;
       debugPrint(
         '[StoryGeneration] Callable completed; '

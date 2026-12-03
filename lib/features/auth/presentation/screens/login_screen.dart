@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../account/providers/account_providers.dart';
 import '../../providers/auth_providers.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -62,9 +63,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     try {
-      await ref
+      final credential = await ref
           .read(authRepositoryProvider)
           .logIn(email: email, password: password);
+      final user = credential.user;
+      if (user == null) {
+        throw StateError('Account login completed without a Firebase user.');
+      }
+
+      final displayName = user.displayName?.trim();
+      await ref
+          .read(accountRepositoryProvider)
+          .ensureReaderAccountAndProfile(
+            userId: user.uid,
+            name: displayName == null || displayName.isEmpty
+                ? email.split('@').first
+                : displayName,
+            email: user.email?.trim().isNotEmpty == true
+                ? user.email!.trim()
+                : email,
+          );
     } on FirebaseAuthException catch (error) {
       if (!mounted) {
         return;
@@ -75,6 +93,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _submissionError = _messageForAuthError(error.code);
       });
     } catch (_) {
+      // If legacy-record repair fails, do not leave Firebase authenticated
+      // while the app is unable to determine the account's role.
+      try {
+        await ref.read(authRepositoryProvider).logOut();
+      } catch (_) {
+        // Preserve the original login/repair failure shown below.
+      }
       if (!mounted) {
         return;
       }

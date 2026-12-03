@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../auth/providers/auth_providers.dart';
+import '../../account/providers/account_providers.dart';
 import '../../profile/providers/user_profile_providers.dart';
 import '../models/story.dart';
 import '../repository/story_creation_service.dart';
@@ -13,7 +14,7 @@ final storyRepositoryProvider = Provider<StoryRepository>((ref) {
 });
 
 final userStoryProvider = StreamProvider.family<Story?, String>((ref, storyId) {
-  final userId = ref.watch(currentUserProvider)?.uid;
+  final userId = ref.watch(activeProfileIdProvider);
   if (userId == null) return Stream.value(null);
 
   return StoryRepository(
@@ -43,7 +44,7 @@ final sharedStoryProvider = StreamProvider.family<Story?, String>((
 });
 
 final personalizedStoriesProvider = StreamProvider<List<Story>>((ref) {
-  final userId = ref.watch(currentUserProvider)?.uid;
+  final userId = ref.watch(activeProfileIdProvider);
   if (userId == null) return Stream.value(const []);
 
   return FirestoreUserStoryCollectionDataSource(ref.watch(firestoreProvider))
@@ -60,13 +61,13 @@ final storyActivityRepositoryProvider = Provider<StoryActivityRepository>((
 });
 
 final storyActivityProvider = StreamProvider<StoryActivity>((ref) {
-  final userId = ref.watch(currentUserProvider)?.uid;
+  final userId = ref.watch(activeProfileIdProvider);
   if (userId == null) return Stream.value(const StoryActivity([]));
   return ref.watch(storyActivityRepositoryProvider).watchActivity(userId);
 });
 
 final storyOpenedProvider = FutureProvider.family<void, String>((ref, storyId) {
-  final userId = ref.watch(currentUserProvider)?.uid;
+  final userId = ref.watch(activeProfileIdProvider);
   if (userId == null) return Future.value();
   return ref
       .watch(storyActivityRepositoryProvider)
@@ -74,7 +75,7 @@ final storyOpenedProvider = FutureProvider.family<void, String>((ref, storyId) {
 });
 
 final latestPersonalizedStoryIdProvider = StreamProvider<String?>((ref) {
-  final userId = ref.watch(currentUserProvider)?.uid;
+  final userId = ref.watch(activeProfileIdProvider);
   if (userId == null) return Stream.value(null);
 
   return ref
@@ -99,7 +100,8 @@ final latestPersonalizedStoryProvider = Provider<AsyncValue<Story?>>((ref) {
     return AsyncError(latestId.error!, latestId.stackTrace!);
   }
   final storyId = latestId.asData?.value;
-  return ref.watch(storyProvider(storyId ?? personalizedStoryId));
+  if (storyId == null) return const AsyncData(null);
+  return ref.watch(storyProvider(storyId));
 });
 
 final storyProvider = Provider.family<AsyncValue<Story?>, String>((
@@ -165,7 +167,11 @@ class PersonalizedStoryCreationNotifier extends Notifier<StoryCreationState> {
     debugPrint('[StoryGeneration] Creation state: loading');
     state = const StoryCreationState(isLoading: true);
     try {
-      await ref.read(storyCreationServiceProvider).createPersonalizedStory();
+      final profileId = ref.read(activeProfileIdProvider);
+      if (profileId == null) throw StateError('No reader profile is selected.');
+      await ref
+          .read(storyCreationServiceProvider)
+          .createPersonalizedStory(profileId: profileId);
       debugPrint('[StoryGeneration] Creation state: success');
       state = const StoryCreationState();
     } catch (error, stackTrace) {
@@ -201,7 +207,7 @@ final storyReadingKeyProvider = Provider.family<StoryReadingKey, String>((
   storyId,
 ) {
   return StoryReadingKey(
-    userId: ref.watch(currentUserProvider)?.uid ?? 'signed-out',
+    userId: ref.watch(activeProfileIdProvider) ?? 'signed-out',
     storyId: storyId,
   );
 });
@@ -273,11 +279,26 @@ class StoryReadingNotifier extends Notifier<StoryReadingState> {
           state.selectedAnswers[question.id] == question.correctOptionId,
     );
 
-    if (isCorrect) {
-      state = state.copyWith(
-        completedFeelingCheckIds: {...state.completedFeelingCheckIds, check.id},
-      );
+    final history = <String, List<String>>{
+      for (final entry in state.feelingCheckChoiceHistory.entries)
+        entry.key: [...entry.value],
+    };
+    for (final question in check.questions) {
+      final choice = state.selectedAnswers[question.id];
+      if (choice != null) {
+        history.putIfAbsent(question.id, () => []).add(choice);
+      }
     }
+    state = state.copyWith(
+      feelingCheckAttempts: {
+        ...state.feelingCheckAttempts,
+        check.id: (state.feelingCheckAttempts[check.id] ?? 0) + 1,
+      },
+      feelingCheckChoiceHistory: history,
+      completedFeelingCheckIds: isCorrect
+          ? {...state.completedFeelingCheckIds, check.id}
+          : state.completedFeelingCheckIds,
+    );
 
     return isCorrect;
   }

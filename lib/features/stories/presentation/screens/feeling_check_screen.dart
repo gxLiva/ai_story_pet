@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../auth/providers/auth_providers.dart';
+import '../../../account/providers/account_providers.dart';
 import '../../models/story.dart';
 import '../../providers/story_providers.dart';
 import '../widgets/lumie_celebration_overlay.dart';
@@ -90,7 +90,7 @@ class _FeelingCheckScreenState extends ConsumerState<FeelingCheckScreen> {
     final canSubmit = notifier.hasAnsweredEveryQuestion(check);
 
     void saveProgress() {
-      final userId = ref.read(currentUserProvider)?.uid;
+      final userId = ref.read(activeProfileIdProvider);
       if (userId == null) return;
       ref
           .read(storyActivityRepositoryProvider)

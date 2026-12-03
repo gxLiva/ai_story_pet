@@ -1,11 +1,9 @@
-import 'dart:async';
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../profile/providers/user_profile_providers.dart';
-import '../../profile/repository/user_profile_repository.dart';
+import '../../account/models/account.dart';
+import '../../account/providers/account_providers.dart';
 import '../repository/auth_repository.dart';
 
 /// Provides the Firebase Authentication instance used by the app.
@@ -31,17 +29,24 @@ final currentUserProvider = Provider<User?>((ref) {
   return ref.watch(authStateProvider).asData?.value;
 });
 
-enum AppSessionStatus { loading, signedOut, needsOnboarding, ready }
+enum AppSessionStatus {
+  loading,
+  signedOut,
+  parentDashboard,
+  needsOnboarding,
+  ready,
+}
 
 class AppSessionNotifier extends ChangeNotifier {
   AppSessionStatus _status = AppSessionStatus.loading;
-  StreamSubscription<bool>? _profileSubscription;
 
   AppSessionStatus get status => _status;
 
-  void updateAuth(
+  void update(
     AsyncValue<User?> authState,
-    UserProfileRepository Function() getProfileRepository,
+    AsyncValue<Account?> accountState,
+    String? activeProfileId,
+    AsyncValue<bool?> onboardingState,
   ) {
     if (authState.isLoading) {
       _setStatus(AppSessionStatus.loading);
@@ -50,24 +55,44 @@ class AppSessionNotifier extends ChangeNotifier {
 
     final user = authState.asData?.value;
     if (user == null) {
-      _profileSubscription?.cancel();
-      _profileSubscription = null;
       _setStatus(AppSessionStatus.signedOut);
       return;
     }
 
-    _profileSubscription?.cancel();
-    _setStatus(AppSessionStatus.loading);
-    _profileSubscription = getProfileRepository()
-        .watchOnboardingCompleted(user.uid)
-        .listen(
-          (completed) => _setStatus(
-            completed
-                ? AppSessionStatus.ready
-                : AppSessionStatus.needsOnboarding,
-          ),
-          onError: (_) => _setStatus(AppSessionStatus.needsOnboarding),
-        );
+    if (accountState.isLoading || !accountState.hasValue) {
+      _setStatus(AppSessionStatus.loading);
+      return;
+    }
+
+    final account = accountState.value;
+    if (account == null) {
+      _setStatus(AppSessionStatus.loading);
+      return;
+    }
+
+    if (account.isParent) {
+      _setStatus(AppSessionStatus.parentDashboard);
+      return;
+    }
+
+    // The account and profile providers do not necessarily switch to a newly
+    // signed-in reader in the same frame. Do not interpret the previous
+    // profile's onboarding value (including the signed-out `null` value) as
+    // belonging to the new user.
+    if (activeProfileId != user.uid) {
+      _setStatus(AppSessionStatus.loading);
+      return;
+    }
+
+    if (onboardingState.isLoading || !onboardingState.hasValue) {
+      _setStatus(AppSessionStatus.loading);
+      return;
+    }
+    _setStatus(
+      onboardingState.value == true
+          ? AppSessionStatus.ready
+          : AppSessionStatus.needsOnboarding,
+    );
   }
 
   void _setStatus(AppSessionStatus value) {
@@ -75,20 +100,32 @@ class AppSessionNotifier extends ChangeNotifier {
     _status = value;
     notifyListeners();
   }
-
-  @override
-  void dispose() {
-    _profileSubscription?.cancel();
-    super.dispose();
-  }
 }
 
 final appSessionProvider = Provider<AppSessionNotifier>((ref) {
   final notifier = AppSessionNotifier();
 
-  ref.listen<AsyncValue<User?>>(authStateProvider, (previous, next) {
-    notifier.updateAuth(next, () => ref.read(userProfileRepositoryProvider));
-  }, fireImmediately: true);
+  void refresh() {
+    notifier.update(
+      ref.read(authStateProvider),
+      ref.read(accountProvider),
+      ref.read(activeProfileIdProvider),
+      ref.read(activeProfileOnboardingProvider),
+    );
+  }
+
+  ref.listen(authStateProvider, (_, _) => refresh(), fireImmediately: true);
+  ref.listen(accountProvider, (_, _) => refresh(), fireImmediately: true);
+  ref.listen(
+    activeProfileIdProvider,
+    (_, _) => refresh(),
+    fireImmediately: true,
+  );
+  ref.listen(
+    activeProfileOnboardingProvider,
+    (_, _) => refresh(),
+    fireImmediately: true,
+  );
 
   ref.onDispose(notifier.dispose);
   return notifier;

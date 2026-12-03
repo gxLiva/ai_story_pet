@@ -3,248 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/app_router.dart';
-import '../../../auth/providers/auth_providers.dart';
+import '../../../account/providers/account_providers.dart';
 import '../../../stories/models/story.dart';
 import '../../../stories/presentation/widgets/story_image.dart';
 import '../../../stories/providers/story_providers.dart';
-import '../../../stories/repository/story_repository.dart';
 import '../../providers/practice_providers.dart';
 
 const _background = Color(0xFFF9F5FF);
 const _ink = Color(0xFF171B2C);
 const _purple = Color(0xFF7561E8);
 const _orange = Color(0xFFFF7657);
-
-class PracticeScreen extends ConsumerWidget {
-  const PracticeScreen({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(sharedThemeStoriesSeedProvider);
-    final shared = ref.watch(sharedStoriesProvider);
-    final personalized = ref.watch(personalizedStoriesProvider);
-    final activity = ref.watch(storyActivityProvider);
-    final isLoading =
-        shared.isLoading || personalized.isLoading || activity.isLoading;
-
-    if (isLoading) {
-      return const ColoredBox(
-        color: _background,
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-
-    final hasError =
-        shared.hasError || personalized.hasError || activity.hasError;
-    if (hasError) {
-      return _PracticeStatus(
-        icon: Icons.cloud_off_rounded,
-        message: 'We could not load your practice stories.',
-        actionLabel: 'Try again',
-        onAction: () {
-          ref.invalidate(sharedStoriesProvider);
-          ref.invalidate(personalizedStoriesProvider);
-          ref.invalidate(storyActivityProvider);
-        },
-      );
-    }
-
-    final storiesById = <String, Story>{};
-    final mia = ref.read(storyRepositoryProvider).getLocalStory(miaStoryId);
-    if (mia != null) storiesById[mia.id] = mia;
-    for (final story in [...?shared.value, ...?personalized.value]) {
-      storiesById[story.id] = story;
-    }
-    final stories = storiesById.values.toList(growable: false);
-    final completedIds = activity.value?.completedStoryIds ?? const <String>{};
-
-    if (stories.isEmpty) {
-      return const _PracticeStatus(
-        icon: Icons.auto_stories_rounded,
-        message: 'Read a story to unlock practice activities.',
-      );
-    }
-
-    return ColoredBox(
-      color: _background,
-      child: SafeArea(
-        bottom: false,
-        child: CustomScrollView(
-          key: const ValueKey('practice-screen'),
-          slivers: [
-            const SliverPadding(
-              padding: EdgeInsets.fromLTRB(24, 22, 24, 18),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Practice',
-                      style: TextStyle(
-                        color: _ink,
-                        fontSize: 30,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.6,
-                      ),
-                    ),
-                    SizedBox(height: 6),
-                    Text(
-                      'Try out choices from the stories you have read.',
-                      style: TextStyle(
-                        color: Color(0xFF707487),
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
-              sliver: SliverList.separated(
-                itemCount: stories.length,
-                itemBuilder: (context, index) {
-                  final story = stories[index];
-                  final unlocked = completedIds.contains(story.id);
-                  return _PracticeStoryCard(
-                    story: story,
-                    unlocked: unlocked,
-                    onTap: () => unlocked
-                        ? context.push(AppRoutes.practiceStoryPath(story.id))
-                        : _showReadFirstDialog(context, story),
-                  );
-                },
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showReadFirstDialog(BuildContext context, Story story) {
-    return showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        key: const ValueKey('read-story-first-dialog'),
-        title: const Text('Read this story first'),
-        content: Text(
-          'Finish “${story.title}” to unlock its practice activity.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => dialogContext.pop(),
-            child: const Text('Not now'),
-          ),
-          FilledButton(
-            key: const ValueKey('open-locked-story-button'),
-            onPressed: () {
-              dialogContext.pop();
-              context.push(AppRoutes.storyPath(story.id));
-            },
-            child: const Text('Open story'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PracticeStoryCard extends StatelessWidget {
-  const _PracticeStoryCard({
-    required this.story,
-    required this.unlocked,
-    required this.onTap,
-  });
-
-  final Story story;
-  final bool unlocked;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final foreground = unlocked ? _ink : const Color(0xFF8A8790);
-    return Material(
-      color: unlocked ? Colors.white : const Color(0xFFE8E6EB),
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: ValueKey('practice-story-${story.id}'),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: ColorFiltered(
-                  colorFilter: unlocked
-                      ? const ColorFilter.mode(
-                          Colors.transparent,
-                          BlendMode.dst,
-                        )
-                      : const ColorFilter.mode(
-                          Color(0xFFB9B6BE),
-                          BlendMode.saturation,
-                        ),
-                  child: StoryImage(
-                    path: story.coverImagePath,
-                    width: 72,
-                    height: 72,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      story.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: foreground,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      story.category,
-                      style: TextStyle(
-                        color: unlocked ? _purple : const Color(0xFF8A8790),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    if (!unlocked) ...[
-                      const SizedBox(height: 5),
-                      const Text(
-                        '🔒 Read first',
-                        style: TextStyle(
-                          color: Color(0xFF74717A),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              Icon(
-                unlocked ? Icons.chevron_right_rounded : Icons.lock_rounded,
-                color: const Color(0xFF9A8EB1),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class PracticeScenarioScreen extends ConsumerStatefulWidget {
   const PracticeScenarioScreen({super.key, required this.storyId});
@@ -266,7 +34,7 @@ class _PracticeScenarioScreenState
     if (actionId == null || _saving) return;
     setState(() => _saving = true);
     try {
-      final userId = ref.read(currentUserProvider)?.uid;
+      final userId = ref.read(activeProfileIdProvider);
       if (userId != null) {
         await ref
             .read(practiceRepositoryProvider)
@@ -491,7 +259,7 @@ class PracticeFeedbackScreen extends ConsumerWidget {
                       Expanded(
                         child: FilledButton(
                           key: const ValueKey('finish-practice-button'),
-                          onPressed: () => context.go(AppRoutes.practice),
+                          onPressed: () => context.go(AppRoutes.library),
                           style: FilledButton.styleFrom(
                             minimumSize: const Size.fromHeight(54),
                             backgroundColor: _orange,

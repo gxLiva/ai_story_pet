@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../auth/providers/auth_providers.dart';
+import '../../account/providers/account_providers.dart';
 import '../../profile/providers/user_profile_providers.dart';
 import '../../stories/providers/story_providers.dart';
 import '../models/growth_data.dart';
@@ -19,7 +19,7 @@ final reflectionRepositoryProvider = Provider<ReflectionRepository>((ref) {
 });
 
 final growthReflectionsProvider = StreamProvider<List<ReflectionNote>>((ref) {
-  final userId = ref.watch(currentUserProvider)?.uid;
+  final userId = ref.watch(activeProfileIdProvider);
   if (userId == null) return Stream.value(const []);
   return ref.watch(reflectionRepositoryProvider).watchReflections(userId);
 });
@@ -29,7 +29,7 @@ final growthReflectionServiceProvider = Provider<GrowthReflectionService>((
 ) {
   return GrowthReflectionService(
     repository: ref.watch(reflectionRepositoryProvider),
-    userId: ref.watch(currentUserProvider)?.uid,
+    userId: ref.watch(activeProfileIdProvider),
   );
 });
 
@@ -58,6 +58,7 @@ class GrowthReflectionService {
   final String? userId;
 
   Future<void> create({
+    required String title,
     required ReflectionSourceType sourceType,
     required String sourceLabel,
     required String text,
@@ -67,6 +68,7 @@ class GrowthReflectionService {
     if (id == null) throw StateError('Sign in to save a reflection.');
     return repository.createReflection(
       userId: id,
+      title: title,
       sourceType: sourceType,
       sourceLabel: sourceLabel,
       text: text,
@@ -79,19 +81,40 @@ class GrowthReflectionService {
     if (id == null) throw StateError('Sign in to remove a reflection.');
     return repository.deleteReflection(userId: id, reflectionId: reflectionId);
   }
+
+  Future<void> update({
+    required String reflectionId,
+    required String title,
+    required ReflectionSourceType sourceType,
+    required String sourceLabel,
+    required String text,
+    required int colorValue,
+  }) {
+    final id = userId;
+    if (id == null) throw StateError('Sign in to update a reflection.');
+    return repository.updateReflection(
+      userId: id,
+      reflectionId: reflectionId,
+      title: title,
+      sourceType: sourceType,
+      sourceLabel: sourceLabel,
+      text: text,
+      colorValue: colorValue,
+    );
+  }
 }
 
 final growthStoryCompletionsProvider = StreamProvider<List<GrowthCompletion>>((
   ref,
 ) {
-  final userId = ref.watch(currentUserProvider)?.uid;
+  final userId = ref.watch(activeProfileIdProvider);
   if (userId == null) return Stream.value(const []);
   return ref.watch(growthRepositoryProvider).watchStoryCompletions(userId);
 });
 
 final growthPracticeCompletionsProvider =
     StreamProvider<List<GrowthCompletion>>((ref) {
-      final userId = ref.watch(currentUserProvider)?.uid;
+      final userId = ref.watch(activeProfileIdProvider);
       if (userId == null) return Stream.value(const []);
       return ref
           .watch(growthRepositoryProvider)
@@ -99,7 +122,7 @@ final growthPracticeCompletionsProvider =
     });
 
 final growthActivitiesProvider = StreamProvider<List<GrowthActivity>>((ref) {
-  final userId = ref.watch(currentUserProvider)?.uid;
+  final userId = ref.watch(activeProfileIdProvider);
   if (userId == null) return Stream.value(const []);
   return ref.watch(growthRepositoryProvider).watchActivities(userId);
 });

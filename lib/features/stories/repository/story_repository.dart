@@ -165,6 +165,8 @@ class FirestoreStoryActivityDataSource implements StoryActivityDataSource {
       'currentPageIndex': state.currentPageIndex,
       'selectedAnswers': state.selectedAnswers,
       'completedFeelingCheckIds': state.completedFeelingCheckIds.toList(),
+      'feelingCheckAttempts': state.feelingCheckAttempts,
+      'feelingCheckChoiceHistory': state.feelingCheckChoiceHistory,
       'updatedAt': FieldValue.serverTimestamp(),
       ...?completed == null ? null : {'completed': completed},
       if (completed == true) 'completedAt': FieldValue.serverTimestamp(),
@@ -186,6 +188,8 @@ class StoryProgress {
   factory StoryProgress.fromMap(Map<String, dynamic> map) {
     final rawAnswers = map['selectedAnswers'];
     final rawChecks = map['completedFeelingCheckIds'];
+    final rawAttempts = map['feelingCheckAttempts'];
+    final rawHistory = map['feelingCheckChoiceHistory'];
     return StoryProgress(
       storyId: map['storyId'] as String,
       state: StoryReadingState(
@@ -199,6 +203,22 @@ class StoryProgress {
             : const {},
         completedFeelingCheckIds: rawChecks is Iterable
             ? rawChecks.map((value) => value.toString()).toSet()
+            : const {},
+        feelingCheckAttempts: rawAttempts is Map
+            ? rawAttempts.map(
+                (key, value) =>
+                    MapEntry(key.toString(), value is int ? value : 0),
+              )
+            : const {},
+        feelingCheckChoiceHistory: rawHistory is Map
+            ? rawHistory.map(
+                (key, value) => MapEntry(
+                  key.toString(),
+                  value is Iterable
+                      ? value.map((choice) => choice.toString()).toList()
+                      : <String>[],
+                ),
+              )
             : const {},
       ),
       completed: map['completed'] == true,

@@ -2,38 +2,102 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /userProfiles/{userId} {
-      allow read, create, update: if request.auth != null
-                                  && request.auth.uid == userId;
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function ownsProfile(profileId) {
+      return signedIn() && profileId == request.auth.uid;
+    }
+
+    function isLinkedParent(profileId) {
+      return signedIn()
+          && get(/databases/$(database)/documents/accountLinks/$(profileId))
+              .data.parentId == request.auth.uid;
+    }
+
+    function canReadProfile(profileId) {
+      return ownsProfile(profileId) || isLinkedParent(profileId);
+    }
+
+    match /accounts/{userId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create: if signedIn()
+                    && request.auth.uid == userId
+                    && request.resource.data.isParent is bool
+                    && request.resource.data.emailLower is string;
+      allow update: if signedIn()
+                    && request.auth.uid == userId
+                    && request.resource.data.isParent == resource.data.isParent
+                    && ((request.resource.data.email == resource.data.email
+                         && request.resource.data.emailLower == resource.data.emailLower)
+                        || (request.auth.token.email is string
+                            && request.resource.data.email == request.auth.token.email
+                            && request.resource.data.emailLower
+                                == request.auth.token.email.lower()));
+      allow delete: if false;
+    }
+
+    match /linkRequests/{requestId} {
+      allow read: if signedIn()
+                  && (resource.data.senderId == request.auth.uid
+                      || resource.data.recipientId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /accountLinks/{childId} {
+      allow read: if signedIn()
+                  && (childId == request.auth.uid
+                      || resource.data.parentId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /userProfiles/{profileId} {
+      allow create: if signedIn()
+                    && profileId == request.auth.uid
+                    && request.resource.data.ownerId == request.auth.uid
+                    && request.resource.data.profileType == 'self';
+      allow read: if canReadProfile(profileId);
+      allow update: if canReadProfile(profileId)
+                    && ((ownsProfile(profileId)
+                         && request.resource.data.ownerId == request.auth.uid
+                         && request.resource.data.profileType == 'self')
+                        || (isLinkedParent(profileId)
+                            && request.resource.data.ownerId == resource.data.ownerId
+                            && request.resource.data.profileType == resource.data.profileType
+                            && request.resource.data.diff(resource.data).affectedKeys()
+                                .hasOnly([
+                                  'name', 'birthday', 'age', 'gender', 'hobbies',
+                                  'readingGoals', 'avatarKey', 'updatedAt'
+                                ])));
       allow delete: if false;
 
       match /stories/{storyId} {
-        allow read: if request.auth != null
-                    && request.auth.uid == userId;
+        allow read: if canReadProfile(profileId);
         allow write: if false;
       }
 
       match /readingProgress/{storyId} {
-        allow read, create, update: if request.auth != null
-                                    && request.auth.uid == userId;
+        allow read: if canReadProfile(profileId);
+        allow create, update: if ownsProfile(profileId);
         allow delete: if false;
       }
 
       match /practiceProgress/{storyId} {
-        allow read, create, update: if request.auth != null
-                                    && request.auth.uid == userId;
+        allow read: if canReadProfile(profileId);
+        allow create, update: if ownsProfile(profileId);
         allow delete: if false;
       }
 
       match /growthActivity/{activityId} {
-        allow read, create, update: if request.auth != null
-                                    && request.auth.uid == userId;
+        allow read: if canReadProfile(profileId);
+        allow create, update: if ownsProfile(profileId);
         allow delete: if false;
       }
 
       match /reflections/{reflectionId} {
-        allow read, create, update, delete: if request.auth != null
-                                            && request.auth.uid == userId;
+        allow read: if canReadProfile(profileId);
+        allow create, update, delete: if ownsProfile(profileId);
       }
     }
 

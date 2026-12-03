@@ -7,6 +7,17 @@ abstract interface class ReflectionDataSource {
 
   Future<void> createReflection({
     required String userId,
+    required String title,
+    required ReflectionSourceType sourceType,
+    required String sourceLabel,
+    required String text,
+    required int colorValue,
+  });
+
+  Future<void> updateReflection({
+    required String userId,
+    required String reflectionId,
+    required String title,
     required ReflectionSourceType sourceType,
     required String sourceLabel,
     required String text,
@@ -46,17 +57,39 @@ class FirestoreReflectionDataSource implements ReflectionDataSource {
   @override
   Future<void> createReflection({
     required String userId,
+    required String title,
     required ReflectionSourceType sourceType,
     required String sourceLabel,
     required String text,
     required int colorValue,
   }) {
     return _reflections(userId).add({
+      'title': title,
       'sourceType': sourceType.name,
       'sourceLabel': sourceLabel,
       'text': text,
       'colorValue': colorValue,
       'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
+  Future<void> updateReflection({
+    required String userId,
+    required String reflectionId,
+    required String title,
+    required ReflectionSourceType sourceType,
+    required String sourceLabel,
+    required String text,
+    required int colorValue,
+  }) {
+    return _reflections(userId).doc(reflectionId).update({
+      'title': title,
+      'sourceType': sourceType.name,
+      'sourceLabel': sourceLabel,
+      'text': text,
+      'colorValue': colorValue,
+      'updatedAt': FieldValue.serverTimestamp(),
     });
   }
 
@@ -82,6 +115,7 @@ class ReflectionRepository {
 
   Future<void> createReflection({
     required String userId,
+    required String title,
     required ReflectionSourceType sourceType,
     required String sourceLabel,
     required String text,
@@ -89,6 +123,27 @@ class ReflectionRepository {
   }) {
     return _dataSource.createReflection(
       userId: userId,
+      title: title.trim(),
+      sourceType: sourceType,
+      sourceLabel: sourceLabel.trim(),
+      text: text.trim(),
+      colorValue: colorValue,
+    );
+  }
+
+  Future<void> updateReflection({
+    required String userId,
+    required String reflectionId,
+    required String title,
+    required ReflectionSourceType sourceType,
+    required String sourceLabel,
+    required String text,
+    required int colorValue,
+  }) {
+    return _dataSource.updateReflection(
+      userId: userId,
+      reflectionId: reflectionId,
+      title: title.trim(),
       sourceType: sourceType,
       sourceLabel: sourceLabel.trim(),
       text: text.trim(),
@@ -110,6 +165,12 @@ class ReflectionRepository {
     final createdAt = map['createdAt'];
     return ReflectionNote(
       id: map['id'] as String,
+      title:
+          map['title'] is String && (map['title'] as String).trim().isNotEmpty
+          ? (map['title'] as String).trim()
+          : map['sourceLabel'] is String
+          ? map['sourceLabel'] as String
+          : 'Reflection',
       sourceType: map['sourceType'] == 'topic'
           ? ReflectionSourceType.topic
           : ReflectionSourceType.story,

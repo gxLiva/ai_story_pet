@@ -7,16 +7,25 @@ const LEGACY_PERSONALIZED_STORY_ID = "personalized";
 const DEFAULT_MODEL = "gpt-4o-mini";
 const DEFAULT_IMAGE_MODEL = "gpt-image-2.5-flare";
 const FALLBACK_IMAGE_PATH = "assets/images/lumi_fox.png";
+const STORIES_PER_THEME = 3;
+const SHARED_STORY_GENERATION_LEASE_MS = 15 * 60 * 1000;
 const SUPPORTED_CATEGORIES = [
   "Friendship",
   "Big Feelings",
   "Transition",
   "Courage",
 ];
-const SHARED_THEME_STORIES = SUPPORTED_CATEGORIES.map((category) => ({
-  category,
-  id: `theme-${category.toLowerCase().replace(/\s+/g, "-")}`,
-}));
+const SHARED_THEME_STORIES = SUPPORTED_CATEGORIES.flatMap((category) =>
+  Array.from({length: STORIES_PER_THEME}, (_, index) => {
+    const storyNumber = index + 1;
+    const categorySlug = category.toLowerCase().replace(/\s+/g, "-");
+    return {
+      category,
+      storyNumber,
+      id: `theme-${categorySlug}${storyNumber === 1 ? "" : `-${storyNumber}`}`,
+    };
+  }),
+);
 
 const generatedFeelingQuestionSchema = {
   type: "object",
@@ -578,7 +587,11 @@ async function generatePersonalizedStory({profile, openaiClient}) {
   return JSON.parse(response.output_text);
 }
 
-async function generateSharedThemeStory({category, openaiClient}) {
+async function generateSharedThemeStory({
+  category,
+  storyNumber = 1,
+  openaiClient,
+}) {
   const model = process.env.OPENAI_STORY_MODEL || DEFAULT_MODEL;
   const response = await openaiClient.responses.create({
     model,
@@ -606,7 +619,12 @@ async function generateSharedThemeStory({category, openaiClient}) {
       },
       {
         role: "user",
-        content: `Create one evergreen library story centered on the theme ${category}.`,
+        content: [
+          `Create evergreen library story ${storyNumber} of`,
+          `${STORIES_PER_THEME} centered on the theme ${category}.`,
+          "Make its premise, setting, and main character distinct so children",
+          "have a varied collection within this theme.",
+        ].join(" "),
       },
     ],
     text: {
@@ -632,6 +650,45 @@ async function generateSharedThemeStory({category, openaiClient}) {
   return generated;
 }
 
+function timestampMillis(value) {
+  if (typeof value?.toMillis === "function") return value.toMillis();
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === "number") return value;
+  return null;
+}
+
+async function claimSharedThemeStory({firestore, storyRef, definition}) {
+  return firestore.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(storyRef);
+    const existing = snapshot.data();
+    if (snapshot.exists && existing?.published === true) return "existing";
+
+    const generationStartedAt = timestampMillis(
+        existing?.generationStartedAt || existing?.updatedAt,
+    );
+    const generationIsFresh = existing?.generationStatus === "generating" &&
+      generationStartedAt !== null &&
+      Date.now() - generationStartedAt < SHARED_STORY_GENERATION_LEASE_MS;
+    if (generationIsFresh) return "in-progress";
+
+    const timestamp = FieldValue.serverTimestamp();
+    const claim = {
+      id: definition.id,
+      category: definition.category,
+      published: false,
+      generationStatus: "generating",
+      generationStartedAt: timestamp,
+      updatedAt: timestamp,
+    };
+    if (snapshot.exists) {
+      transaction.set(storyRef, claim, {merge: true});
+    } else {
+      transaction.create(storyRef, {...claim, createdAt: timestamp});
+    }
+    return "claimed";
+  });
+}
+
 async function ensureSharedThemeStories({
   firestore,
   storageBucket,
@@ -640,33 +697,26 @@ async function ensureSharedThemeStories({
 }) {
   const openaiClient = !generateStory || !generateIllustrations ?
     new OpenAI({apiKey: process.env.OPENAI_API_KEY}) : null;
-  const generator = generateStory || ((category) => generateSharedThemeStory({
-    category,
-    openaiClient,
-  }));
+  const generator = generateStory || ((category, storyNumber) =>
+    generateSharedThemeStory({
+      category,
+      storyNumber,
+      openaiClient,
+    }));
   const illustrator = generateIllustrations || generateStoryIllustrations;
 
   const results = await Promise.all(SHARED_THEME_STORIES.map(async (definition) => {
     const storyRef = firestore.collection("stories").doc(definition.id);
-    const existing = await storyRef.get();
-    if (existing.exists && existing.data()?.published === true) {
+    const claimStatus = await claimSharedThemeStory({
+      firestore,
+      storyRef,
+      definition,
+    });
+    if (claimStatus === "existing") {
       return {storyId: definition.id, status: "existing"};
     }
-
-    try {
-      await storyRef.create({
-        id: definition.id,
-        category: definition.category,
-        published: false,
-        generationStatus: "generating",
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    } catch (error) {
-      if (error?.code === 6 || error?.code === "already-exists") {
-        return {storyId: definition.id, status: "in-progress"};
-      }
-      throw error;
+    if (claimStatus === "in-progress") {
+      return {storyId: definition.id, status: "in-progress"};
     }
 
     try {
@@ -675,7 +725,10 @@ async function ensureSharedThemeStories({
       for (let attempt = 1; attempt <= 5; attempt++) {
         let generated;
         try {
-          generated = await generator(definition.category);
+          generated = await generator(
+              definition.category,
+              definition.storyNumber,
+          );
           story = buildStoredStory({
             storyId: definition.id,
             generated,

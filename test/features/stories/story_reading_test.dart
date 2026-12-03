@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ai_story_pet/features/auth/providers/auth_providers.dart';
+import 'package:ai_story_pet/features/account/providers/account_providers.dart';
 import 'package:ai_story_pet/features/home/presentation/screens/home_screen.dart';
 import 'package:ai_story_pet/features/navigation/presentation/widgets/app_bottom_navigation_bar.dart';
 import 'package:ai_story_pet/features/stories/models/story.dart';
@@ -25,11 +26,18 @@ void main() {
     List<Story> sharedStories = const [],
     StoryActivity? activity,
     StoryCreationService? creationService,
+    AsyncValue<Story?>? personalizedStoryState,
   }) async {
     router = GoRouter(
       initialLocation: '/home',
       routes: [
         GoRoute(path: '/home', builder: (_, _) => const HomeScreen()),
+        GoRoute(
+          path: '/library',
+          builder: (_, _) => const Scaffold(
+            body: SizedBox(key: ValueKey('completed-story-library')),
+          ),
+        ),
         GoRoute(
           path: '/story/:storyId',
           builder: (_, state) =>
@@ -52,6 +60,8 @@ void main() {
       ProviderScope(
         overrides: [
           currentUserProvider.overrideWithValue(null),
+          if (creationService != null)
+            activeProfileIdProvider.overrideWithValue('reader-1'),
           if (additionalStory != null || sharedStories.isNotEmpty)
             storyRepositoryProvider.overrideWithValue(
               StoryRepository(
@@ -66,6 +76,10 @@ void main() {
             storyActivityProvider.overrideWith((ref) => Stream.value(activity)),
           if (creationService != null)
             storyCreationServiceProvider.overrideWithValue(creationService),
+          if (personalizedStoryState != null)
+            latestPersonalizedStoryProvider.overrideWithValue(
+              personalizedStoryState,
+            ),
         ],
         child: MaterialApp.router(routerConfig: router),
       ),
@@ -214,6 +228,27 @@ void main() {
 
     expect(find.text('My Saved Story'), findsOneWidget);
     expect(find.text('1 / 5'), findsOneWidget);
+  });
+
+  testWidgets('a new account sees the personalized story empty state', (
+    tester,
+  ) async {
+    await pumpReadingApp(tester, personalizedStoryState: const AsyncData(null));
+
+    expect(
+      find.byKey(const ValueKey('personalized-story-empty')),
+      findsOneWidget,
+    );
+    expect(find.text('No stories yet'), findsOneWidget);
+    expect(find.text('Create your first story with Lumie!'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('personalized-story-loading')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('personalized-story-error')),
+      findsNothing,
+    );
   });
 
   testWidgets('creation card shows loading and a retryable error', (
@@ -535,13 +570,24 @@ void main() {
       find.byKey(const ValueKey('story-complete-message')),
       findsOneWidget,
     );
-    expect(find.text('click anywhere to return home'), findsOneWidget);
+    expect(find.text('Ready to practice what you learned?'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('practice-completed-story-button')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('back-to-library-button')),
+      findsOneWidget,
+    );
     expect(find.text('5 / 5'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('story-complete-overlay')));
+    await tester.tap(find.byKey(const ValueKey('back-to-library-button')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('mia-story-card')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('completed-story-library')),
+      findsOneWidget,
+    );
   });
 }
 
@@ -553,5 +599,6 @@ class _ControlledStoryCreationService implements StoryCreationService {
   final completer = Completer<String>();
 
   @override
-  Future<String> createPersonalizedStory() => completer.future;
+  Future<String> createPersonalizedStory({required String profileId}) =>
+      completer.future;
 }

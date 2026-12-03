@@ -245,7 +245,7 @@ void main() {
                 ),
               ],
             ),
-            for (var index = 0; index < 3; index++)
+            for (var index = 0; index < 2; index++)
               StatefulShellBranch(
                 routes: [
                   GoRoute(
@@ -265,6 +265,7 @@ void main() {
 
     expect(find.byType(AppBottomNavigationBar), findsOneWidget);
     expect(find.text('Home content'), findsOneWidget);
+    expect(find.text('Practice'), findsNothing);
 
     await tester.tap(find.text('Library'));
     await tester.pumpAndSettle();

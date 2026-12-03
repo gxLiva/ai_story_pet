@@ -189,10 +189,10 @@ test("each creation preserves the story and updates the latest pointer", async (
 
 test("shared theme stories are generated once at stable ids", async () => {
   const firestore = fakeFirestore({onboardingCompleted: true});
-  const generatedCategories = [];
+  const generatedStories = [];
   const illustrationPaths = [];
-  const generateStory = async (category) => {
-    generatedCategories.push(category);
+  const generateStory = async (category, storyNumber) => {
+    generatedStories.push({category, storyNumber});
     return {...fakeGeneratedStory(5), category};
   };
   const generateIllustrations = async ({story, storagePathPrefix}) => {
@@ -216,22 +216,143 @@ test("shared theme stories are generated once at stable ids", async () => {
     generateIllustrations,
   });
 
-  assert.deepEqual(generatedCategories.sort(), [
-    "Big Feelings",
-    "Courage",
+  assert.equal(generatedStories.length, 12);
+  for (const category of [
     "Friendship",
+    "Big Feelings",
     "Transition",
-  ]);
-  assert.equal(first.filter((result) => result.status === "created").length, 4);
-  assert.equal(second.filter((result) => result.status === "existing").length, 4);
-  assert.ok(illustrationPaths.every((path) => path.startsWith("shared/stories/theme-")));
-  for (const category of generatedCategories) {
-    const storyId = `theme-${category.toLowerCase().replace(/\s+/g, "-")}`;
-    const saved = firestore.documents.get(`stories/${storyId}`);
+    "Courage",
+  ]) {
+    assert.deepEqual(
+        generatedStories
+            .filter((story) => story.category === category)
+            .map((story) => story.storyNumber)
+            .sort(),
+        [1, 2, 3],
+    );
+  }
+  assert.equal(
+      first.filter((result) => result.status === "created").length,
+      12,
+  );
+  assert.equal(
+      second.filter((result) => result.status === "existing").length,
+      12,
+  );
+  assert.ok(
+      illustrationPaths.every(
+          (path) => path.startsWith("shared/stories/theme-"),
+      ),
+  );
+  for (const {category, storyNumber} of generatedStories) {
+    const categorySlug = category.toLowerCase().replace(/\s+/g, "-");
+    const suffix = storyNumber === 1 ? "" : `-${storyNumber}`;
+    const saved = firestore.documents.get(
+        `stories/theme-${categorySlug}${suffix}`,
+    );
     assert.equal(saved.category, category);
     assert.equal(saved.published, true);
     assert.equal(saved.generationStatus, "complete");
   }
+});
+
+test("shared theme stories only backfill missing stable slots", async () => {
+  const firestore = fakeFirestore({onboardingCompleted: true});
+  const categories = [
+    "Friendship",
+    "Big Feelings",
+    "Transition",
+    "Courage",
+  ];
+  for (const category of categories) {
+    const categorySlug = category.toLowerCase().replace(/\s+/g, "-");
+    firestore.documents.set(`stories/theme-${categorySlug}`, {
+      id: `theme-${categorySlug}`,
+      category,
+      published: true,
+    });
+  }
+
+  const generatedStories = [];
+  const results = await ensureSharedThemeStories({
+    firestore,
+    generateStory: async (category, storyNumber) => {
+      generatedStories.push({category, storyNumber});
+      return {...fakeGeneratedStory(5), category};
+    },
+    generateIllustrations: async ({story}) => story,
+  });
+
+  assert.equal(
+      results.filter((result) => result.status === "existing").length,
+      4,
+  );
+  assert.equal(
+      results.filter((result) => result.status === "created").length,
+      8,
+  );
+  assert.equal(generatedStories.length, 8);
+  assert.ok(generatedStories.every((story) => story.storyNumber >= 2));
+});
+
+test("shared theme stories recover stale generation slots", async () => {
+  const firestore = fakeFirestore({onboardingCompleted: true});
+  firestore.documents.set("stories/theme-friendship-2", {
+    id: "theme-friendship-2",
+    category: "Friendship",
+    published: false,
+    generationStatus: "generating",
+    generationStartedAt: new Date(Date.now() - 20 * 60 * 1000),
+  });
+
+  let recoveredStoryGenerated = false;
+  const results = await ensureSharedThemeStories({
+    firestore,
+    generateStory: async (category, storyNumber) => {
+      if (category === "Friendship" && storyNumber === 2) {
+        recoveredStoryGenerated = true;
+      }
+      return {...fakeGeneratedStory(5), category};
+    },
+    generateIllustrations: async ({story}) => story,
+  });
+
+  assert.equal(recoveredStoryGenerated, true);
+  assert.equal(
+      results.find((result) => result.storyId === "theme-friendship-2").status,
+      "created",
+  );
+  assert.equal(
+      firestore.documents.get("stories/theme-friendship-2").published,
+      true,
+  );
+});
+
+test("shared theme stories leave active generation slots alone", async () => {
+  const firestore = fakeFirestore({onboardingCompleted: true});
+  firestore.documents.set("stories/theme-courage-3", {
+    id: "theme-courage-3",
+    category: "Courage",
+    published: false,
+    generationStatus: "generating",
+    generationStartedAt: new Date(),
+  });
+
+  const generatedStoryKeys = [];
+  const results = await ensureSharedThemeStories({
+    firestore,
+    generateStory: async (category, storyNumber) => {
+      generatedStoryKeys.push(`${category}-${storyNumber}`);
+      return {...fakeGeneratedStory(5), category};
+    },
+    generateIllustrations: async ({story}) => story,
+  });
+
+  assert.equal(generatedStoryKeys.includes("Courage-3"), false);
+  assert.equal(
+      results.find((result) => result.storyId === "theme-courage-3").status,
+      "in-progress",
+  );
 });
 
 test("shared theme stories retry invalid model responses", async () => {
@@ -240,15 +361,17 @@ test("shared theme stories retry invalid model responses", async () => {
 
   await ensureSharedThemeStories({
     firestore,
-    generateStory: async (category) => {
-      const attempt = (attempts.get(category) || 0) + 1;
-      attempts.set(category, attempt);
+    generateStory: async (category, storyNumber) => {
+      const storyKey = `${category}-${storyNumber}`;
+      const attempt = (attempts.get(storyKey) || 0) + 1;
+      attempts.set(storyKey, attempt);
       return {...fakeGeneratedStory(attempt === 1 ? 4 : 5), category};
     },
     generateIllustrations: async ({story}) => story,
   });
 
-  assert.deepEqual([...attempts.values()], [2, 2, 2, 2]);
+  assert.equal(attempts.size, 12);
+  assert.ok([...attempts.values()].every((attempt) => attempt === 2));
 });
 
 async function fakeGenerator() {
@@ -372,6 +495,19 @@ function fakeFirestore(profileData) {
     documents,
     writes,
     collection,
+    async runTransaction(callback) {
+      return callback({
+        get(reference) {
+          return reference.get();
+        },
+        set(reference, data, options) {
+          return reference.set(data, options);
+        },
+        create(reference, data) {
+          return reference.create(data);
+        },
+      });
+    },
     batch() {
       const operations = [];
       return {

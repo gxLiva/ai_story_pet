@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../profile/providers/user_profile_providers.dart';
+import '../../../account/providers/account_providers.dart';
 import '../../providers/auth_providers.dart';
 
 class SignupScreen extends ConsumerStatefulWidget {
@@ -25,6 +25,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   final TextEditingController _passwordController = TextEditingController();
 
   bool _isSubmitting = false;
+  bool _isParent = false;
   String? _submissionError;
 
   @override
@@ -65,7 +66,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
 
     try {
       final authRepository = ref.read(authRepositoryProvider);
-      final profileRepository = ref.read(userProfileRepositoryProvider);
+      final accountRepository = ref.read(accountRepositoryProvider);
       final credential = await authRepository.createAccount(
         name: name,
         email: email,
@@ -75,11 +76,20 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       if (user == null) {
         throw StateError('Account created without a Firebase user.');
       }
-      await profileRepository.createProfileIfMissing(
-        userId: user.uid,
-        name: name,
-        email: email,
-      );
+      if (_isParent) {
+        await accountRepository.createAccount(
+          userId: user.uid,
+          name: name,
+          email: email,
+          isParent: true,
+        );
+      } else {
+        await accountRepository.createReaderAccountAndProfile(
+          userId: user.uid,
+          name: name,
+          email: email,
+        );
+      }
     } on FirebaseAuthException catch (error) {
       if (!mounted) {
         return;
@@ -226,7 +236,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                               height: 1.45,
                             ),
                           ),
-                          const SizedBox(height: 66),
+                          const SizedBox(height: 36),
                           AutofillGroup(
                             child: Form(
                               key: _formKey,
@@ -268,11 +278,35 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                     ],
                                     onFieldSubmitted: (_) => _createAccount(),
                                   ),
+                                  const SizedBox(height: 18),
+                                  SwitchListTile.adaptive(
+                                    key: const ValueKey(
+                                      'parent-account-switch',
+                                    ),
+                                    contentPadding: EdgeInsets.zero,
+                                    title: const Text(
+                                      'I am a parent',
+                                      style: TextStyle(
+                                        color: _ink,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    subtitle: const Text(
+                                      'Create and manage profiles for my children',
+                                      style: TextStyle(color: _muted),
+                                    ),
+                                    activeTrackColor: _purple,
+                                    value: _isParent,
+                                    onChanged: _isSubmitting
+                                        ? null
+                                        : (value) =>
+                                              setState(() => _isParent = value),
+                                  ),
                                 ],
                               ),
                             ),
                           ),
-                          const SizedBox(height: 54),
+                          const SizedBox(height: 30),
                           SizedBox(
                             width: double.infinity,
                             height: 52,

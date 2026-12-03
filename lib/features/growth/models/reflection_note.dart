@@ -10,6 +10,7 @@ class ReflectionStoryOption {
 class ReflectionNote {
   const ReflectionNote({
     required this.id,
+    required this.title,
     required this.sourceType,
     required this.sourceLabel,
     required this.text,
@@ -18,6 +19,7 @@ class ReflectionNote {
   });
 
   final String id;
+  final String title;
   final ReflectionSourceType sourceType;
   final String sourceLabel;
   final String text;

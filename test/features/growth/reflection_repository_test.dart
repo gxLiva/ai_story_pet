@@ -9,6 +9,7 @@ void main() {
       _StoredReflectionDataSource([
         {
           'id': 'note-1',
+          'title': 'Brave steps',
           'sourceType': 'topic',
           'sourceLabel': 'Courage',
           'text': 'Small steps can still be brave.',
@@ -22,6 +23,7 @@ void main() {
 
     expect(notes, hasLength(1));
     expect(notes.single.id, 'note-1');
+    expect(notes.single.title, 'Brave steps');
     expect(notes.single.sourceType, ReflectionSourceType.topic);
     expect(notes.single.createdAt, createdAt);
   });
@@ -40,6 +42,18 @@ class _StoredReflectionDataSource implements ReflectionDataSource {
   @override
   Future<void> createReflection({
     required String userId,
+    required String title,
+    required ReflectionSourceType sourceType,
+    required String sourceLabel,
+    required String text,
+    required int colorValue,
+  }) async {}
+
+  @override
+  Future<void> updateReflection({
+    required String userId,
+    required String reflectionId,
+    required String title,
     required ReflectionSourceType sourceType,
     required String sourceLabel,
     required String text,

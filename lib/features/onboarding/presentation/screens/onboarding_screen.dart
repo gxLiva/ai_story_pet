@@ -1,9 +1,13 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/app_router.dart';
+import '../../../account/providers/account_providers.dart';
 import '../../../auth/providers/auth_providers.dart';
+import '../../../profile/providers/profile_data_providers.dart';
 import '../../../profile/providers/user_profile_providers.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -53,7 +57,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   String get _firstName {
-    final displayName = ref.watch(currentUserProvider)?.displayName?.trim();
+    final profile = ref.watch(userProfileProvider).asData?.value;
+    final displayName = profile?.name.trim();
     if (displayName == null || displayName.isEmpty) {
       return 'Reader';
     }
@@ -178,8 +183,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
     if (!formIsValid || !hasReadingGoal || !hasHobby) return;
 
-    final user = ref.read(currentUserProvider);
-    if (user == null || _gender == null) return;
+    final profileId = ref.read(activeProfileIdProvider);
+    if (profileId == null || _gender == null) return;
 
     final profileRepository = ref.read(userProfileRepositoryProvider);
     setState(() {
@@ -189,7 +194,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
     try {
       await profileRepository.completeOnboarding(
-        userId: user.uid,
+        userId: profileId,
         age: int.parse(_ageController.text.trim()),
         gender: _gender!,
         readingGoals: [..._readingGoals, ..._customReadingGoals],
@@ -197,7 +202,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       );
 
       if (mounted) context.go(AppRoutes.home);
-    } catch (_) {
+    } on FirebaseException catch (error, stackTrace) {
+      debugPrint(
+        'Could not complete onboarding (${error.code}): ${error.message}',
+      );
+      debugPrintStack(stackTrace: stackTrace);
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _submissionError = kDebugMode
+            ? 'We could not save these details (${error.code}). Please try again.'
+            : 'We could not save these details. Please try again.';
+      });
+    } catch (error, stackTrace) {
+      debugPrint('Could not complete onboarding: $error');
+      debugPrintStack(stackTrace: stackTrace);
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ai_story_pet/features/stories/models/story.dart';
+import 'package:ai_story_pet/features/account/providers/account_providers.dart';
 import 'package:ai_story_pet/features/stories/repository/story_creation_service.dart';
 import 'package:ai_story_pet/features/stories/providers/story_providers.dart';
 import 'package:ai_story_pet/features/stories/repository/story_repository.dart';
@@ -79,10 +80,37 @@ void main() {
     expect(fixture.pages, hasLength(5));
   });
 
+  test('feeling checks record attempts and choice history', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final story = buildTestStory();
+    final check = story.pages[1].feelingCheck!;
+    const key = StoryReadingKey(userId: 'reader-1', storyId: testStoryId);
+    final reader = container.read(storyReadingProvider(key).notifier);
+
+    reader.selectAnswer('sam-feeling', 'sleepy');
+    reader.selectAnswer('sam-evidence', 'went-inside');
+    expect(reader.submitFeelingCheck(check), false);
+    reader.selectAnswer('sam-feeling', 'curious');
+    reader.selectAnswer('sam-evidence', 'looked-closer');
+    expect(reader.submitFeelingCheck(check), true);
+
+    final state = container.read(storyReadingProvider(key));
+    expect(state.feelingCheckAttempts[check.id], 2);
+    expect(state.feelingCheckChoiceHistory['sam-feeling'], [
+      'sleepy',
+      'curious',
+    ]);
+    expect(state.completedFeelingCheckIds, contains(check.id));
+  });
+
   test('story creation notifier reports success', () async {
     final service = _FakeStoryCreationService();
     final container = ProviderContainer(
-      overrides: [storyCreationServiceProvider.overrideWithValue(service)],
+      overrides: [
+        activeProfileIdProvider.overrideWithValue('reader-1'),
+        storyCreationServiceProvider.overrideWithValue(service),
+      ],
     );
     addTearDown(container.dispose);
 
@@ -96,6 +124,7 @@ void main() {
   test('story creation notifier exposes failures for retry UI', () async {
     final container = ProviderContainer(
       overrides: [
+        activeProfileIdProvider.overrideWithValue('reader-1'),
         storyCreationServiceProvider.overrideWithValue(
           _FakeStoryCreationService(error: StateError('offline')),
         ),
@@ -130,7 +159,7 @@ class _FakeStoryCreationService implements StoryCreationService {
   int callCount = 0;
 
   @override
-  Future<String> createPersonalizedStory() async {
+  Future<String> createPersonalizedStory({required String profileId}) async {
     callCount++;
     if (error case final error?) throw error;
     return personalizedStoryId;

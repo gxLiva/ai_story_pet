@@ -525,22 +525,31 @@ class StoryReadingState {
     this.currentPageIndex = 0,
     this.selectedAnswers = const {},
     this.completedFeelingCheckIds = const {},
+    this.feelingCheckAttempts = const {},
+    this.feelingCheckChoiceHistory = const {},
   });
 
   final int currentPageIndex;
   final Map<String, String> selectedAnswers;
   final Set<String> completedFeelingCheckIds;
+  final Map<String, int> feelingCheckAttempts;
+  final Map<String, List<String>> feelingCheckChoiceHistory;
 
   StoryReadingState copyWith({
     int? currentPageIndex,
     Map<String, String>? selectedAnswers,
     Set<String>? completedFeelingCheckIds,
+    Map<String, int>? feelingCheckAttempts,
+    Map<String, List<String>>? feelingCheckChoiceHistory,
   }) {
     return StoryReadingState(
       currentPageIndex: currentPageIndex ?? this.currentPageIndex,
       selectedAnswers: selectedAnswers ?? this.selectedAnswers,
       completedFeelingCheckIds:
           completedFeelingCheckIds ?? this.completedFeelingCheckIds,
+      feelingCheckAttempts: feelingCheckAttempts ?? this.feelingCheckAttempts,
+      feelingCheckChoiceHistory:
+          feelingCheckChoiceHistory ?? this.feelingCheckChoiceHistory,
     );
   }
 }

@@ -6,12 +6,15 @@ import '../features/auth/presentation/screens/login_screen.dart';
 import '../features/auth/presentation/screens/signup_screen.dart';
 import '../features/auth/presentation/screens/welcome_screen.dart';
 import '../features/auth/providers/auth_providers.dart';
+import '../features/connections/presentation/screens/connections_screen.dart';
+import '../features/connections/presentation/screens/linked_account_screen.dart';
+import '../features/account/presentation/screens/parent_dashboard_screen.dart';
 import '../features/home/presentation/screens/home_screen.dart';
 import '../features/growth/presentation/screens/growth_screen.dart';
 import '../features/library/presentation/screens/library_screen.dart';
-import '../features/navigation/presentation/screens/tab_placeholder_screen.dart';
 import '../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../features/practice/presentation/screens/practice_screen.dart';
+import '../features/profile/presentation/screens/profile_screen.dart';
 import '../features/stories/presentation/screens/feeling_check_screen.dart';
 import '../features/stories/presentation/screens/story_screen.dart';
 import 'app_shell.dart';
@@ -22,12 +25,18 @@ abstract final class AppRoutes {
   static const login = '/login';
   static const signup = '/signup';
   static const onboarding = '/onboarding';
+  static const parentDashboard = '/parent';
   static const home = '/home';
   static const library = '/library';
   static const libraryPersonalized = '/library/personalized';
   static const practice = '/practice';
   static const growth = '/growth';
+  static const growthReflections = '/growth/reflections';
   static const profile = '/profile';
+  static const profileInterests = '/profile/interests';
+  static const profileSettings = '/profile/settings';
+  static const profileConnections = '/profile/connections';
+  static const lumie = '/profile/lumie';
   static const story = '/story/:storyId';
 
   static String storyPath(String storyId) => '/story/$storyId';
@@ -58,7 +67,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final isOnSplash = location == AppRoutes.splash;
 
       if (session.status == AppSessionStatus.loading) {
-        return isOnSplash ? null : AppRoutes.splash;
+        // Keep the current route mounted while the signed-in account and
+        // profile streams settle. Redirecting on every intermediate loading
+        // state can rapidly replace /login, /onboarding, and /home in the same
+        // frame. Initial app startup already begins on /splash.
+        return null;
       }
 
       final isOnAuthRoute =
@@ -68,13 +81,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final isOnShellRoute =
           location == AppRoutes.home ||
           location == AppRoutes.library ||
-          location == AppRoutes.practice ||
           location == AppRoutes.growth ||
           location == AppRoutes.profile;
       final isOnProtectedRoute =
           isOnShellRoute ||
+          location.startsWith(AppRoutes.parentDashboard) ||
           location.startsWith('/library/') ||
           location.startsWith('/practice/') ||
+          location.startsWith('/growth/') ||
+          location.startsWith('/profile/') ||
           location.startsWith('/story/');
 
       if (session.status == AppSessionStatus.signedOut) {
@@ -90,7 +105,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return location == AppRoutes.onboarding ? null : AppRoutes.onboarding;
       }
 
-      if (isOnSplash || isOnAuthRoute || location == AppRoutes.onboarding) {
+      if (session.status == AppSessionStatus.parentDashboard) {
+        return location.startsWith(AppRoutes.parentDashboard)
+            ? null
+            : AppRoutes.parentDashboard;
+      }
+
+      if (isOnSplash ||
+          isOnAuthRoute ||
+          location == AppRoutes.onboarding ||
+          location == AppRoutes.parentDashboard) {
         return AppRoutes.home;
       }
 
@@ -118,6 +142,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const OnboardingScreen(),
       ),
       GoRoute(
+        path: AppRoutes.parentDashboard,
+        builder: (context, state) => const ParentDashboardScreen(),
+        routes: [
+          GoRoute(
+            path: 'linked/:childId',
+            builder: (context, state) => LinkedAccountScreen(
+              childId: Uri.decodeComponent(state.pathParameters['childId']!),
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
         path: AppRoutes.story,
         builder: (context, state) =>
             StoryScreen(storyId: state.pathParameters['storyId']!),
@@ -127,6 +163,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => FeelingCheckScreen(
               storyId: state.pathParameters['storyId']!,
               checkId: state.pathParameters['checkId']!,
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '${AppRoutes.practice}/:storyId',
+        builder: (context, state) =>
+            PracticeScenarioScreen(storyId: state.pathParameters['storyId']!),
+        routes: [
+          GoRoute(
+            path: 'feedback/:actionId',
+            builder: (context, state) => PracticeFeedbackScreen(
+              storyId: state.pathParameters['storyId']!,
+              actionId: Uri.decodeComponent(state.pathParameters['actionId']!),
             ),
           ),
         ],
@@ -171,25 +221,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: AppRoutes.practice,
-                builder: (context, state) => const PracticeScreen(),
+                path: AppRoutes.growth,
+                builder: (context, state) => const GrowthScreen(),
                 routes: [
                   GoRoute(
-                    path: ':storyId',
-                    builder: (context, state) => PracticeScenarioScreen(
-                      storyId: state.pathParameters['storyId']!,
-                    ),
-                    routes: [
-                      GoRoute(
-                        path: 'feedback/:actionId',
-                        builder: (context, state) => PracticeFeedbackScreen(
-                          storyId: state.pathParameters['storyId']!,
-                          actionId: Uri.decodeComponent(
-                            state.pathParameters['actionId']!,
-                          ),
-                        ),
-                      ),
-                    ],
+                    path: 'reflections',
+                    builder: (context, state) => const AllReflectionsScreen(),
                   ),
                 ],
               ),
@@ -198,19 +235,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: AppRoutes.growth,
-                builder: (context, state) => const GrowthScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
                 path: AppRoutes.profile,
-                builder: (context, state) => const TabPlaceholderScreen(
-                  title: 'Profile',
-                  icon: Icons.person_rounded,
-                ),
+                builder: (context, state) => const ProfileScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'interests',
+                    builder: (context, state) => const ProfileInterestsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'settings',
+                    builder: (context, state) => const ProfileSettingsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'connections',
+                    builder: (context, state) => const ConnectionsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'lumie',
+                    builder: (context, state) => const LumieScreen(),
+                  ),
+                ],
               ),
             ],
           ),

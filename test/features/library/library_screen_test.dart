@@ -31,6 +31,7 @@ void main() {
     WidgetTester tester, {
     List<Story> shared = const [],
     List<Story> personalized = const [],
+    StoryActivity activity = const StoryActivity([]),
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -40,6 +41,7 @@ void main() {
           personalizedStoriesProvider.overrideWith(
             (ref) => Stream.value(personalized),
           ),
+          storyActivityProvider.overrideWith((ref) => Stream.value(activity)),
         ],
         child: const MaterialApp(home: Scaffold(body: LibraryScreen())),
       ),
@@ -117,6 +119,43 @@ void main() {
     expect(find.text('Cannot find story.'), findsOneWidget);
   });
 
+  testWidgets('story cards unlock practice only after completion', (
+    tester,
+  ) async {
+    final completedStory = story(
+      id: 'completed-story',
+      title: 'A Finished Adventure',
+      description: 'A story ready to practice.',
+    );
+    const completedActivity = StoryActivity([
+      StoryProgress(
+        storyId: 'completed-story',
+        state: StoryReadingState(currentPageIndex: 4),
+        completed: true,
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storyActivityProvider.overrideWith(
+            (ref) => Stream.value(completedActivity),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(body: LibraryStoryListCard(story: completedStory)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Read again'), findsOneWidget);
+    final practiceButton = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('practice-story-completed-story')),
+    );
+    expect(practiceButton.onPressed, isNotNull);
+  });
+
   testWidgets('opens a theme story and completes its full reader flow', (
     tester,
   ) async {
@@ -168,6 +207,16 @@ void main() {
             ),
           ],
         ),
+        GoRoute(
+          path: '/practice/:storyId',
+          builder: (_, state) => Scaffold(
+            body: SizedBox(
+              key: ValueKey(
+                'practice-after-story-${state.pathParameters['storyId']}',
+              ),
+            ),
+          ),
+        ),
       ],
     );
     addTearDown(router.dispose);
@@ -181,6 +230,9 @@ void main() {
           ),
           personalizedStoriesProvider.overrideWith(
             (ref) => Stream.value(const []),
+          ),
+          storyActivityProvider.overrideWith(
+            (ref) => Stream.value(const StoryActivity([])),
           ),
           storyRepositoryProvider.overrideWithValue(
             StoryRepository(additionalStories: [courageStory]),
@@ -230,8 +282,14 @@ void main() {
       find.byKey(const ValueKey('story-complete-overlay')),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const ValueKey('story-complete-overlay')));
+    expect(find.text('Ready to practice what you learned?'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('practice-completed-story-button')),
+    );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('completed-story-home')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('practice-after-story-theme-courage')),
+      findsOneWidget,
+    );
   });
 }

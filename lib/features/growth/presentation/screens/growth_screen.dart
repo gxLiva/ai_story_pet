@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../models/growth_data.dart';
 import '../../models/reflection_note.dart';
@@ -13,17 +14,42 @@ const _muted = Color(0xFF72768A);
 const _purple = Color(0xFF7561E8);
 const _orange = Color(0xFFFF9B61);
 
-class GrowthScreen extends ConsumerWidget {
+class GrowthScreen extends ConsumerStatefulWidget {
   const GrowthScreen({super.key, this.now});
 
   final DateTime? now;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GrowthScreen> createState() => _GrowthScreenState();
+}
+
+class _GrowthScreenState extends ConsumerState<GrowthScreen> {
+  late DateTime _visibleMonth;
+
+  DateTime get _currentDate => widget.now ?? DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    final current = _currentDate;
+    _visibleMonth = DateTime(current.year, current.month);
+  }
+
+  void _changeMonth(int offset) {
+    setState(() {
+      _visibleMonth = DateTime(
+        _visibleMonth.year,
+        _visibleMonth.month + offset,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final dashboard = ref.watch(growthDashboardProvider);
     final reflections = ref.watch(growthReflectionsProvider);
     final recentStories = ref.watch(recentReadStoryOptionsProvider);
-    final currentDate = now ?? DateTime.now();
+    final currentDate = _currentDate;
 
     return ColoredBox(
       color: _background,
@@ -64,7 +90,12 @@ class GrowthScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 20),
-                _MonthlyHeatMap(data: data, month: currentDate),
+                _MonthlyHeatMap(
+                  data: data,
+                  month: _visibleMonth,
+                  onPreviousMonth: () => _changeMonth(-1),
+                  onNextMonth: () => _changeMonth(1),
+                ),
                 const SizedBox(height: 18),
                 Row(
                   children: [
@@ -102,6 +133,7 @@ class GrowthScreen extends ConsumerWidget {
                 const SizedBox(height: 30),
                 _ReflectionsSection(
                   reflections: reflections,
+                  recentStories: recentStories,
                   onAdd: () => _showAddReflection(context, recentStories),
                 ),
               ],
@@ -125,10 +157,17 @@ class GrowthScreen extends ConsumerWidget {
 }
 
 class _MonthlyHeatMap extends StatelessWidget {
-  const _MonthlyHeatMap({required this.data, required this.month});
+  const _MonthlyHeatMap({
+    required this.data,
+    required this.month,
+    required this.onPreviousMonth,
+    required this.onNextMonth,
+  });
 
   final GrowthDashboardData data;
   final DateTime month;
+  final VoidCallback onPreviousMonth;
+  final VoidCallback onNextMonth;
 
   @override
   Widget build(BuildContext context) {
@@ -154,14 +193,34 @@ class _MonthlyHeatMap extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '${_monthName(month.month)} ${month.year}',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.2,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${_monthName(month.month)} ${month.year}',
+                  key: const ValueKey('growth-heatmap-month'),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+              ),
+              _MonthButton(
+                key: const ValueKey('growth-previous-month'),
+                tooltip: 'Previous month',
+                icon: Icons.chevron_left_rounded,
+                onPressed: onPreviousMonth,
+              ),
+              const SizedBox(width: 6),
+              _MonthButton(
+                key: const ValueKey('growth-next-month'),
+                tooltip: 'Next month',
+                icon: Icons.chevron_right_rounded,
+                onPressed: onNextMonth,
+              ),
+            ],
           ),
           const SizedBox(height: 5),
           const Text(
@@ -252,6 +311,34 @@ class _WeekdayHeader extends StatelessWidget {
   }
 }
 
+class _MonthButton extends StatelessWidget {
+  const _MonthButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      visualDensity: VisualDensity.compact,
+      style: IconButton.styleFrom(
+        foregroundColor: Colors.white,
+        backgroundColor: const Color(0xFF443C5B),
+        minimumSize: const Size(34, 34),
+      ),
+      icon: Icon(icon, size: 21),
+    );
+  }
+}
+
 class _HeatMapDay extends StatelessWidget {
   const _HeatMapDay({required this.day});
 
@@ -283,6 +370,18 @@ class _HeatMapDay extends StatelessWidget {
               border: day.total == 0
                   ? Border.all(color: const Color(0xFF5C5373))
                   : null,
+            ),
+            child: Center(
+              child: Text(
+                '${day.date.day}',
+                style: TextStyle(
+                  color: day.total == 0
+                      ? const Color(0xFFC7BEDD)
+                      : const Color(0xFF4B2530),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
             ),
           ),
         ),
@@ -550,10 +649,84 @@ class _MetricCard extends StatelessWidget {
   }
 }
 
+class AllReflectionsScreen extends ConsumerWidget {
+  const AllReflectionsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reflections = ref.watch(growthReflectionsProvider);
+    final recentStories = ref.watch(recentReadStoryOptionsProvider);
+
+    return ColoredBox(
+      color: _background,
+      child: SafeArea(
+        bottom: false,
+        child: SingleChildScrollView(
+          key: const ValueKey('all-reflections-screen'),
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              IconButton(
+                key: const ValueKey('all-reflections-back-button'),
+                tooltip: 'Back to Growth',
+                onPressed: () => context.pop(),
+                style: IconButton.styleFrom(
+                  foregroundColor: _ink,
+                  backgroundColor: Colors.white,
+                ),
+                icon: const Icon(Icons.arrow_back_rounded),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'All reflections',
+                style: TextStyle(
+                  color: _ink,
+                  fontSize: 31,
+                  height: 1,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.7,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Every note from your reading journey',
+                style: TextStyle(
+                  color: _muted,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 22),
+              reflections.when(
+                loading: () => const _ReflectionLoading(),
+                error: (_, _) => _ReflectionError(
+                  onRetry: () => ref.invalidate(growthReflectionsProvider),
+                ),
+                data: (notes) => notes.isEmpty
+                    ? const _EmptyReflections()
+                    : _ReflectionBoard(
+                        notes: notes,
+                        recentStories: recentStories,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ReflectionsSection extends ConsumerWidget {
-  const _ReflectionsSection({required this.reflections, required this.onAdd});
+  const _ReflectionsSection({
+    required this.reflections,
+    required this.recentStories,
+    required this.onAdd,
+  });
 
   final AsyncValue<List<ReflectionNote>> reflections;
+  final List<ReflectionStoryOption> recentStories;
   final VoidCallback onAdd;
 
   @override
@@ -617,74 +790,134 @@ class _ReflectionsSection extends ConsumerWidget {
           error: (_, _) => _ReflectionError(
             onRetry: () => ref.invalidate(growthReflectionsProvider),
           ),
-          data: (notes) => notes.isEmpty
-              ? const _EmptyReflections()
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final columns = constraints.maxWidth >= 620 ? 3 : 2;
-                    return GridView.builder(
-                      key: const ValueKey('reflection-board'),
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: notes.length,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: columns,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
-                        childAspectRatio: 0.82,
-                      ),
-                      itemBuilder: (context, index) => _ReflectionCard(
-                        note: notes[index],
-                        onDelete: () =>
-                            _deleteReflection(context, ref, notes[index]),
-                      ),
-                    );
-                  },
+          data: (notes) {
+            if (notes.isEmpty) return const _EmptyReflections();
+            final recentNotes = notes.take(4).toList(growable: false);
+            return Column(
+              children: [
+                _ReflectionBoard(
+                  notes: recentNotes,
+                  recentStories: recentStories,
                 ),
+                if (notes.length > 4) ...[
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    key: const ValueKey('show-all-reflections-button'),
+                    onPressed: () => context.push('/growth/reflections'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _purple,
+                      side: const BorderSide(color: _purple),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 13,
+                      ),
+                    ),
+                    icon: const Icon(Icons.grid_view_rounded, size: 18),
+                    label: const Text(
+                      'Show all notes',
+                      style: TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
         ),
       ],
     );
   }
+}
 
-  Future<void> _deleteReflection(
-    BuildContext context,
-    WidgetRef ref,
-    ReflectionNote note,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Remove this reflection?'),
-        content: const Text('This note will be permanently removed.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep note'),
+class _ReflectionBoard extends ConsumerWidget {
+  const _ReflectionBoard({required this.notes, required this.recentStories});
+
+  final List<ReflectionNote> notes;
+  final List<ReflectionStoryOption> recentStories;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 620 ? 3 : 2;
+        return GridView.builder(
+          key: const ValueKey('reflection-board'),
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: notes.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 0.82,
           ),
-          FilledButton(
-            key: const ValueKey('confirm-delete-reflection'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
+          itemBuilder: (context, index) => _ReflectionCard(
+            note: notes[index],
+            onEdit: () =>
+                _showEditReflection(context, notes[index], recentStories),
+            onDelete: () => _deleteReflection(context, ref, notes[index]),
           ),
-        ],
-      ),
+        );
+      },
     );
-    if (confirmed != true || !context.mounted) return;
-    try {
-      await ref.read(growthReflectionServiceProvider).delete(note.id);
-    } catch (_) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('We could not remove that note.')),
-      );
-    }
+  }
+}
+
+Future<void> _showEditReflection(
+  BuildContext context,
+  ReflectionNote note,
+  List<ReflectionStoryOption> recentStories,
+) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0x990F0B19),
+    builder: (context) =>
+        _AddReflectionDialog(recentStories: recentStories, existingNote: note),
+  );
+}
+
+Future<void> _deleteReflection(
+  BuildContext context,
+  WidgetRef ref,
+  ReflectionNote note,
+) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Remove this reflection?'),
+      content: const Text('This note will be permanently removed.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Keep note'),
+        ),
+        FilledButton(
+          key: const ValueKey('confirm-delete-reflection'),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Remove'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  try {
+    await ref.read(growthReflectionServiceProvider).delete(note.id);
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('We could not remove that note.')),
+    );
   }
 }
 
 class _ReflectionCard extends StatelessWidget {
-  const _ReflectionCard({required this.note, required this.onDelete});
+  const _ReflectionCard({
+    required this.note,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   final ReflectionNote note;
+  final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
@@ -710,7 +943,7 @@ class _ReflectionCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  note.sourceLabel,
+                  note.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -729,28 +962,54 @@ class _ReflectionCard extends StatelessWidget {
                   color: Color(0xFF564B5D),
                   size: 21,
                 ),
-                onSelected: (_) => onDelete(),
+                onSelected: (action) {
+                  if (action == 'edit') {
+                    onEdit();
+                  } else {
+                    onDelete();
+                  }
+                },
                 itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Edit note')),
                   PopupMenuItem(value: 'delete', child: Text('Delete note')),
                 ],
               ),
             ],
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.48),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              note.sourceType == ReflectionSourceType.story ? 'STORY' : 'TOPIC',
-              style: const TextStyle(
-                color: Color(0xFF5C5064),
-                fontSize: 9,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.7,
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.48),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  note.sourceType == ReflectionSourceType.story
+                      ? 'STORY'
+                      : 'TOPIC',
+                  style: const TextStyle(
+                    color: Color(0xFF5C5064),
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.7,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  note.sourceLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xB35C5064),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           Expanded(
@@ -860,9 +1119,10 @@ class _ReflectionError extends StatelessWidget {
 }
 
 class _AddReflectionDialog extends ConsumerStatefulWidget {
-  const _AddReflectionDialog({required this.recentStories});
+  const _AddReflectionDialog({required this.recentStories, this.existingNote});
 
   final List<ReflectionStoryOption> recentStories;
+  final ReflectionNote? existingNote;
 
   @override
   ConsumerState<_AddReflectionDialog> createState() =>
@@ -870,6 +1130,8 @@ class _AddReflectionDialog extends ConsumerStatefulWidget {
 }
 
 class _AddReflectionDialogState extends ConsumerState<_AddReflectionDialog> {
+  static const _existingStoryValue = '__existing_story__';
+  static const _customTopicValue = '__custom_topic__';
   static const _colors = [0xFFFFE59B, 0xFFFFBE9F, 0xFFD4BEF7, 0xFFAEE2F3];
   static const _topics = [
     'Friendship',
@@ -879,7 +1141,9 @@ class _AddReflectionDialogState extends ConsumerState<_AddReflectionDialog> {
   ];
 
   final _formKey = GlobalKey<FormState>();
-  final _reflectionController = TextEditingController();
+  late final TextEditingController _titleController;
+  late final TextEditingController _reflectionController;
+  late final TextEditingController _customTopicController;
   ReflectionSourceType _sourceType = ReflectionSourceType.story;
   String? _sourceValue;
   String? _sourceLabel;
@@ -887,9 +1151,49 @@ class _AddReflectionDialogState extends ConsumerState<_AddReflectionDialog> {
   bool _saving = false;
   String? _error;
 
+  bool get _isEditing => widget.existingNote != null;
+  bool get _usesExistingStoryOption {
+    final note = widget.existingNote;
+    return note?.sourceType == ReflectionSourceType.story &&
+        !widget.recentStories.any((story) => story.title == note!.sourceLabel);
+  }
+
+  bool get _hasStoryOption =>
+      widget.recentStories.isNotEmpty || _usesExistingStoryOption;
+  @override
+  void initState() {
+    super.initState();
+    final note = widget.existingNote;
+    _titleController = TextEditingController(text: note?.title);
+    _reflectionController = TextEditingController(text: note?.text);
+    _customTopicController = TextEditingController();
+    if (note == null) return;
+
+    _sourceType = note.sourceType;
+    _sourceLabel = note.sourceLabel;
+    _colorValue = note.colorValue;
+    if (note.sourceType == ReflectionSourceType.topic) {
+      if (_topics.contains(note.sourceLabel)) {
+        _sourceValue = note.sourceLabel;
+      } else {
+        _sourceValue = _customTopicValue;
+        _customTopicController.text = note.sourceLabel;
+      }
+    } else {
+      final matchingStories = widget.recentStories.where(
+        (story) => story.title == note.sourceLabel,
+      );
+      _sourceValue = matchingStories.isEmpty
+          ? _existingStoryValue
+          : matchingStories.first.id;
+    }
+  }
+
   @override
   void dispose() {
+    _titleController.dispose();
     _reflectionController.dispose();
+    _customTopicController.dispose();
     super.dispose();
   }
 
@@ -900,20 +1204,33 @@ class _AddReflectionDialogState extends ConsumerState<_AddReflectionDialog> {
       _error = null;
     });
     try {
-      await ref
-          .read(growthReflectionServiceProvider)
-          .create(
-            sourceType: _sourceType,
-            sourceLabel: _sourceLabel!,
-            text: _reflectionController.text,
-            colorValue: _colorValue,
-          );
+      final service = ref.read(growthReflectionServiceProvider);
+      if (_isEditing) {
+        await service.update(
+          reflectionId: widget.existingNote!.id,
+          title: _titleController.text,
+          sourceType: _sourceType,
+          sourceLabel: _sourceLabel!,
+          text: _reflectionController.text,
+          colorValue: _colorValue,
+        );
+      } else {
+        await service.create(
+          title: _titleController.text,
+          sourceType: _sourceType,
+          sourceLabel: _sourceLabel!,
+          text: _reflectionController.text,
+          colorValue: _colorValue,
+        );
+      }
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'We could not save your reflection. Please try again.';
+        _error = _isEditing
+            ? 'We could not update your reflection. Please try again.'
+            : 'We could not save your reflection. Please try again.';
       });
     }
   }
@@ -950,10 +1267,10 @@ class _AddReflectionDialogState extends ConsumerState<_AddReflectionDialog> {
               children: [
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'New reflection',
-                        style: TextStyle(
+                        _isEditing ? 'Edit reflection' : 'New reflection',
+                        style: const TextStyle(
                           color: Color(0xFF3A3043),
                           fontSize: 18,
                           fontWeight: FontWeight.w900,
@@ -969,6 +1286,67 @@ class _AddReflectionDialogState extends ConsumerState<_AddReflectionDialog> {
                 ),
                 const Divider(color: Color(0x403A3043)),
                 const SizedBox(height: 10),
+                TextFormField(
+                  key: const ValueKey('reflection-title-field'),
+                  controller: _titleController,
+                  maxLength: 80,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    labelText: 'Title',
+                    hintText: 'Give your reflection a title',
+                    filled: true,
+                    fillColor: Colors.white.withValues(alpha: 0.52),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  style: const TextStyle(
+                    color: Color(0xFF342B3B),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Add a title for your reflection.'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const ValueKey('reflection-text-field'),
+                  controller: _reflectionController,
+                  minLines: 6,
+                  maxLines: 9,
+                  maxLength: 600,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Content',
+                    hintText: 'Take a note…',
+                    filled: true,
+                    fillColor: Color(0x33FFFFFF),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                  style: const TextStyle(
+                    color: Color(0xFF342B3B),
+                    fontSize: 16,
+                    height: 1.4,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Write a few words about what you learned.'
+                      : null,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Connect to',
+                  style: TextStyle(
+                    color: Color(0xFF3A3043),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
                 SegmentedButton<ReflectionSourceType>(
                   segments: const [
                     ButtonSegment(
@@ -984,11 +1362,47 @@ class _AddReflectionDialogState extends ConsumerState<_AddReflectionDialog> {
                   ],
                   selected: {_sourceType},
                   showSelectedIcon: false,
+                  style: ButtonStyle(
+                    foregroundColor: WidgetStateProperty.resolveWith(
+                      (states) => states.contains(WidgetState.selected)
+                          ? Colors.white
+                          : const Color(0xFF3A3043),
+                    ),
+                    backgroundColor: WidgetStateProperty.resolveWith(
+                      (states) => states.contains(WidgetState.selected)
+                          ? _noteAccent(_colorValue)
+                          : Colors.white.withValues(alpha: 0.36),
+                    ),
+                    side: WidgetStatePropertyAll(
+                      BorderSide(color: _noteAccent(_colorValue)),
+                    ),
+                  ),
                   onSelectionChanged: (selection) {
                     setState(() {
                       _sourceType = selection.first;
-                      _sourceValue = null;
-                      _sourceLabel = null;
+                      final note = widget.existingNote;
+                      if (_sourceType == ReflectionSourceType.story &&
+                          note?.sourceType == ReflectionSourceType.story) {
+                        final matchingStories = widget.recentStories.where(
+                          (story) => story.title == note!.sourceLabel,
+                        );
+                        _sourceValue = matchingStories.isEmpty
+                            ? _existingStoryValue
+                            : matchingStories.first.id;
+                        _sourceLabel = note!.sourceLabel;
+                      } else if (_sourceType == ReflectionSourceType.topic &&
+                          note?.sourceType == ReflectionSourceType.topic) {
+                        if (_topics.contains(note!.sourceLabel)) {
+                          _sourceValue = note.sourceLabel;
+                        } else {
+                          _sourceValue = _customTopicValue;
+                          _customTopicController.text = note.sourceLabel;
+                        }
+                        _sourceLabel = note.sourceLabel;
+                      } else {
+                        _sourceValue = null;
+                        _sourceLabel = null;
+                      }
                     });
                   },
                 ),
@@ -1010,23 +1424,31 @@ class _AddReflectionDialogState extends ConsumerState<_AddReflectionDialog> {
                   ),
                   hint: Text(
                     _sourceType == ReflectionSourceType.story
-                        ? widget.recentStories.isEmpty
+                        ? !_hasStoryOption
                               ? 'Read a story to reflect on it'
                               : 'Choose a story'
                         : 'Choose a topic',
                   ),
                   items: _sourceType == ReflectionSourceType.story
-                      ? widget.recentStories
-                            .map(
-                              (story) => DropdownMenuItem(
-                                value: story.id,
-                                child: Text(
-                                  story.title,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                      ? [
+                          if (_usesExistingStoryOption)
+                            DropdownMenuItem(
+                              value: _existingStoryValue,
+                              child: Text(
+                                widget.existingNote!.sourceLabel,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                            )
-                            .toList(growable: false)
+                            ),
+                          ...widget.recentStories.map(
+                            (story) => DropdownMenuItem(
+                              value: story.id,
+                              child: Text(
+                                story.title,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ]
                       : _topics
                             .map(
                               (topic) => DropdownMenuItem(
@@ -1034,15 +1456,26 @@ class _AddReflectionDialogState extends ConsumerState<_AddReflectionDialog> {
                                 child: Text(topic),
                               ),
                             )
+                            .followedBy(const [
+                              DropdownMenuItem(
+                                value: _customTopicValue,
+                                child: Text('Custom topic…'),
+                              ),
+                            ])
                             .toList(growable: false),
                   onChanged:
                       _sourceType == ReflectionSourceType.story &&
-                          widget.recentStories.isEmpty
+                          !_hasStoryOption
                       ? null
                       : (value) {
                           setState(() {
                             _sourceValue = value;
-                            if (_sourceType == ReflectionSourceType.topic) {
+                            if (value == _existingStoryValue) {
+                              _sourceLabel = widget.existingNote!.sourceLabel;
+                            } else if (value == _customTopicValue) {
+                              _sourceLabel = _customTopicController.text.trim();
+                            } else if (_sourceType ==
+                                ReflectionSourceType.topic) {
                               _sourceLabel = value;
                             } else {
                               _sourceLabel = widget.recentStories
@@ -1053,37 +1486,35 @@ class _AddReflectionDialogState extends ConsumerState<_AddReflectionDialog> {
                         },
                   validator: (value) => value == null
                       ? _sourceType == ReflectionSourceType.story &&
-                                widget.recentStories.isEmpty
+                                !_hasStoryOption
                             ? 'Read a story before adding a story reflection.'
                             : 'Choose one option.'
                       : null,
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  key: const ValueKey('reflection-text-field'),
-                  controller: _reflectionController,
-                  minLines: 7,
-                  maxLines: 10,
-                  maxLength: 600,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    hintText: 'Take a note…',
-                    filled: true,
-                    fillColor: Color(0x33FFFFFF),
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
+                if (_sourceType == ReflectionSourceType.topic &&
+                    _sourceValue == _customTopicValue) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    key: const ValueKey('reflection-custom-topic-field'),
+                    controller: _customTopicController,
+                    maxLength: 60,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: InputDecoration(
+                      labelText: 'Custom topic',
+                      hintText: 'Type your own topic',
+                      filled: true,
+                      fillColor: Colors.white.withValues(alpha: 0.52),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                    onChanged: (value) => _sourceLabel = value.trim(),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Enter a topic.'
+                        : null,
                   ),
-                  style: const TextStyle(
-                    color: Color(0xFF342B3B),
-                    fontSize: 16,
-                    height: 1.4,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Write a few words about what you learned.'
-                      : null,
-                ),
+                ],
                 const SizedBox(height: 4),
                 Row(
                   children: [
@@ -1133,9 +1564,11 @@ class _AddReflectionDialogState extends ConsumerState<_AddReflectionDialog> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text(
-                              'Finish',
-                              style: TextStyle(fontWeight: FontWeight.w900),
+                          : Text(
+                              _isEditing ? 'Save' : 'Finish',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
                     ),
                   ],
@@ -1214,6 +1647,14 @@ Color _activityColor(int total) => switch (total) {
   3 => const Color(0xFFFF865F),
   _ => const Color(0xFFFF6245),
 };
+
+Color _noteAccent(int colorValue) {
+  final hsl = HSLColor.fromColor(Color(colorValue));
+  return hsl
+      .withLightness((hsl.lightness - 0.38).clamp(0.18, 0.42))
+      .withSaturation((hsl.saturation + 0.08).clamp(0.0, 1.0))
+      .toColor();
+}
 
 String _activityTooltip(GrowthDayActivity day) {
   final stories = '${day.stories} ${day.stories == 1 ? 'story' : 'stories'}';

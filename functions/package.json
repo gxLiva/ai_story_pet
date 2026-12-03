@@ -2,7 +2,7 @@
   "name": "functions",
   "description": "Cloud Functions for Firebase",
   "scripts": {
-    "test": "node --test test/story.test.js",
+    "test": "node --test test/story.test.js test/connection.test.js",
     "test:rules": "cd .. && firebase emulators:exec --only firestore \"node functions/test/firestore_rules.test.js\"",
     "serve": "firebase emulators:start --only functions",
     "shell": "firebase functions:shell",

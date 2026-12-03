@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/app_router.dart';
-import '../../../auth/providers/auth_providers.dart';
+import '../../../account/providers/account_providers.dart';
 import '../../models/story.dart';
 import '../../providers/story_providers.dart';
 import '../widgets/lumie_celebration_overlay.dart';
@@ -50,7 +50,7 @@ class StoryScreen extends ConsumerWidget {
     Story story,
     StoryReadingKey readingKey,
   ) async {
-    final userId = ref.read(currentUserProvider)?.uid;
+    final userId = ref.read(activeProfileIdProvider);
     if (userId != null) {
       try {
         await ref
@@ -66,16 +66,25 @@ class StoryScreen extends ConsumerWidget {
       }
     }
     if (!context.mounted) return;
-    await showLumieCelebrationOverlay(
+    final startPractice = await showLumieCelebrationOverlay(
       context: context,
       celebration: pickRandomCelebration(_storyCelebrations),
-      dismissLabel: 'click anywhere to return home',
+      dismissLabel: 'Ready to practice what you learned?',
       overlayKey: const ValueKey('story-complete-overlay'),
       imageKey: const ValueKey('story-complete-image'),
       messageKey: const ValueKey('story-complete-message'),
+      primaryActionLabel: 'Practice this story',
+      primaryActionKey: const ValueKey('practice-completed-story-button'),
+      secondaryActionLabel: 'Back to Library',
+      secondaryActionKey: const ValueKey('back-to-library-button'),
     );
 
-    if (context.mounted) context.go(AppRoutes.home);
+    if (!context.mounted) return;
+    if (startPractice == true) {
+      context.push(AppRoutes.practiceStoryPath(story.id));
+    } else {
+      context.go(AppRoutes.library);
+    }
   }
 
   @override
@@ -151,7 +160,7 @@ class StoryScreen extends ConsumerWidget {
     final isLastPage = pageIndex == story.pages.length - 1;
 
     void saveProgress() {
-      final userId = ref.read(currentUserProvider)?.uid;
+      final userId = ref.read(activeProfileIdProvider);
       if (userId == null) return;
       ref
           .read(storyActivityRepositoryProvider)

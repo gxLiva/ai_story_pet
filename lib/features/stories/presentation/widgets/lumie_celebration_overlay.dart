@@ -13,15 +13,19 @@ LumieCelebration pickRandomCelebration(List<LumieCelebration> celebrations) {
   return celebrations[Random().nextInt(celebrations.length)];
 }
 
-Future<void> showLumieCelebrationOverlay({
+Future<bool?> showLumieCelebrationOverlay({
   required BuildContext context,
   required LumieCelebration celebration,
   required String dismissLabel,
   required Key overlayKey,
   required Key imageKey,
   required Key messageKey,
+  String? primaryActionLabel,
+  Key? primaryActionKey,
+  String? secondaryActionLabel,
+  Key? secondaryActionKey,
 }) {
-  return showGeneralDialog<void>(
+  return showGeneralDialog<bool>(
     context: context,
     barrierDismissible: false,
     barrierColor: Colors.black.withValues(alpha: 0.68),
@@ -44,7 +48,12 @@ Future<void> showLumieCelebrationOverlay({
         overlayKey: overlayKey,
         imageKey: imageKey,
         messageKey: messageKey,
-        onDismiss: () => Navigator.of(dialogContext).pop(),
+        primaryActionLabel: primaryActionLabel,
+        primaryActionKey: primaryActionKey,
+        secondaryActionLabel: secondaryActionLabel,
+        secondaryActionKey: secondaryActionKey,
+        onDismiss: () => Navigator.of(dialogContext).pop(false),
+        onPrimaryAction: () => Navigator.of(dialogContext).pop(true),
       );
     },
   );
@@ -57,7 +66,12 @@ class _LumieCelebrationOverlay extends StatelessWidget {
     required this.overlayKey,
     required this.imageKey,
     required this.messageKey,
+    required this.primaryActionLabel,
+    required this.primaryActionKey,
+    required this.secondaryActionLabel,
+    required this.secondaryActionKey,
     required this.onDismiss,
+    required this.onPrimaryAction,
   });
 
   final LumieCelebration celebration;
@@ -65,7 +79,12 @@ class _LumieCelebrationOverlay extends StatelessWidget {
   final Key overlayKey;
   final Key imageKey;
   final Key messageKey;
+  final String? primaryActionLabel;
+  final Key? primaryActionKey;
+  final String? secondaryActionLabel;
+  final Key? secondaryActionKey;
   final VoidCallback onDismiss;
+  final VoidCallback onPrimaryAction;
 
   @override
   Widget build(BuildContext context) {
@@ -73,11 +92,10 @@ class _LumieCelebrationOverlay extends StatelessWidget {
       color: Colors.transparent,
       child: Semantics(
         liveRegion: true,
-        button: true,
         label: '${celebration.message} $dismissLabel.',
         child: InkWell(
           key: overlayKey,
-          onTap: onDismiss,
+          onTap: primaryActionLabel == null ? onDismiss : null,
           splashColor: Colors.white.withValues(alpha: 0.08),
           highlightColor: Colors.transparent,
           child: SafeArea(
@@ -127,6 +145,45 @@ class _LumieCelebrationOverlay extends StatelessWidget {
                         letterSpacing: 0.2,
                       ),
                     ),
+                    if (primaryActionLabel != null) ...[
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          key: primaryActionKey,
+                          onPressed: onPrimaryAction,
+                          icon: const Icon(Icons.extension_rounded),
+                          label: Text(primaryActionLabel!),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF7561E8),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 17),
+                            textStyle: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (secondaryActionLabel != null) ...[
+                      const SizedBox(height: 8),
+                      TextButton(
+                        key: secondaryActionKey,
+                        onPressed: onDismiss,
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          textStyle: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        child: Text(secondaryActionLabel!),
+                      ),
+                    ],
                   ],
                 ),
               ),

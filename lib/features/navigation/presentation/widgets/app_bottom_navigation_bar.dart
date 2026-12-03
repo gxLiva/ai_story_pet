@@ -31,10 +31,6 @@ class AppBottomNavigationBar extends StatelessWidget {
           label: 'Library',
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.extension_rounded),
-          label: 'Practice',
-        ),
-        BottomNavigationBarItem(
           icon: Icon(Icons.show_chart_rounded),
           label: 'Growth',
         ),

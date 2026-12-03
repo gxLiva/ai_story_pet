@@ -60,6 +60,40 @@ class AuthRepository {
     return _firebaseAuth.sendPasswordResetEmail(email: email.trim());
   }
 
+  /// Sends a verification link before changing the signed-in user's email.
+  Future<void> requestEmailChange({
+    required String newEmail,
+    required String currentPassword,
+  }) async {
+    final user = _requireEmailUser();
+    await _reauthenticate(user, currentPassword);
+    await user.verifyBeforeUpdateEmail(newEmail.trim());
+  }
+
+  /// Reauthenticates and changes the signed-in user's password.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final user = _requireEmailUser();
+    await _reauthenticate(user, currentPassword);
+    await user.updatePassword(newPassword);
+  }
+
+  User _requireEmailUser() {
+    final user = currentUser;
+    if (user == null || user.email == null || user.email!.trim().isEmpty) {
+      throw StateError('No email account is signed in.');
+    }
+    return user;
+  }
+
+  Future<void> _reauthenticate(User user, String password) {
+    return user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: user.email!, password: password),
+    );
+  }
+
   /// Signs out the current user.
   Future<void> logOut() {
     return _firebaseAuth.signOut();
