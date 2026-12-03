@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../design_system/lumie_design_system.dart';
 import 'app_router.dart';
 
 class StoryPetApp extends ConsumerWidget {
@@ -14,10 +15,9 @@ class StoryPetApp extends ConsumerWidget {
       title: 'AI Story Pet',
       debugShowCheckedModeBanner: false,
       routerConfig: router,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-        scaffoldBackgroundColor: const Color(0xFFF8F2FF),
-      ),
+      theme: LumieTheme.night,
+      darkTheme: LumieTheme.night,
+      themeMode: ThemeMode.dark,
     );
   }
 }

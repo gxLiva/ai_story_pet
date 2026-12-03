@@ -18,7 +18,7 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F5FF),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: navigationShell,
       bottomNavigationBar: AppBottomNavigationBar(
         currentIndex: navigationShell.currentIndex,
